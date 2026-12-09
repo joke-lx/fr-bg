@@ -1,0 +1,290 @@
+﻿name: dadouzi_fr
+description: "大豆子 —— 承载实验性重型 Lab（APPGate）的独立外壳。"
+# The following line prevents the package from being accidentally published to
+# pub.dev using `flutter pub publish`. This is preferred for private packages.
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
+# The following defines the version and build number for your application.
+# A version number is three numbers separated by dots, like 1.2.43
+# followed by an optional build number separated by a +.
+# Both the version and the builder number may be overridden in flutter
+# build by specifying --build-name and --build-number, respectively.
+# In Android, build-name is used as versionName while build-number used as versionCode.
+# Read more about Android versioning at https://developer.android.com/studio/publish/versioning
+# In iOS, build-name is used as CFBundleShortVersionString while build-number is used as CFBundleVersion.
+# Read more about iOS versioning at
+# https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
+# In Windows, build-name is used as the major, minor, and patch parts
+# of the product and file versions while build-number is used as the build suffix.
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.1
+
+# Dependencies specify other packages that your package needs in order to work.
+# To automatically upgrade your package dependencies to the latest versions
+# consider running `flutter pub upgrade --major-versions`. Alternatively,
+# dependencies can be manually updated by changing the version numbers below to
+# the latest version available on pub.dev. To see which dependencies have newer
+# versions available, run `flutter pub outdated`.
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # The following adds the Cupertino Icons font to your application.
+  # Use with the CupertinoIcons class for iOS style icons.
+  cupertino_icons: ^1.0.8
+
+  # Fonts（lab demo 用 Cormorant Garamond 衬线，对齐设计稿）
+  google_fonts: ^6.0.0
+
+  # State Management
+  provider: ^6.1.2
+  flutter_riverpod: ^2.6.1
+
+  # Dependency Injection
+  get_it: ^8.0.3
+
+  # Local Storage
+  shared_preferences: ^2.3.3
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  # SQLite：结构化/事务型存储。sqflite 走平台自带 SQLite，不额外打包 libsqlite3.so。
+  sqflite: ^2.4.2+1
+  # 桌面端（Windows/Linux）SQLite：sqflite 走 FFI 实现；sqlite3_flutter_libs
+  # 负责把 sqlite3 原生库打进桌面构建产物。
+  sqflite_common_ffi: ^2.3.4
+  sqlite3_flutter_libs: ^0.5.26
+
+  # Data Models
+  json_annotation: ^4.9.0
+
+  # HTTP Requests
+  http: ^1.2.2
+
+  # Crypto — e2ekv 客户端加密（PBKDF2 / AES-GCM），SHA-256+HMAC 给 HKDF 手工实现用
+  crypto: ^3.0.3
+  cryptography: ^2.7.0
+
+  # URL Launcher
+  url_launcher: ^6.3.1
+
+  # WebView
+  webview_flutter: ^4.10.0
+
+  # QR 扫码（统一登录的手机端批准：扫 PC 上那张码）
+  # 7.x 要求 minSdk 21（Flutter 默认值即满足）；相机权限 AndroidManifest 里已声明。
+
+  # Date Formatting
+  intl: ^0.20.1
+
+  # Image Handling
+  cached_network_image: ^3.4.1
+
+  # UUID Generation
+  uuid: ^4.5.1
+
+  # Network Info
+  network_info_plus: ^6.1.1
+
+  # Bluetooth
+  flutter_blue_plus: ^1.35.2
+
+  # Image & Camera
+  image_picker: ^1.1.2
+  file_picker: ^8.1.6
+  photo_manager: ^3.6.0
+
+  # Permissions
+  permission_handler: ^11.4.0
+  app_settings: ^5.1.1
+
+  # Overlay (Android only)
+  flutter_overlay_window: ^0.5.0
+
+  # Audio Player
+  just_audio: ^0.9.40
+
+  # WebSocket (Relay 模式传输层)
+  web_socket_channel: ^2.4.0
+
+  # Audio Recording
+  record: ^6.0.0
+  path_provider: ^2.1.0
+
+  # File Opener (打开APK安装)
+  open_filex: ^4.5.0
+  # Share / Open with other apps
+  share_plus: ^10.1.4
+
+  # Sensors (加速度传感器，用于摇一摇检测)
+  sensors_plus: ^6.1.1
+
+  # Torch / Flashlight
+  torch_light: ^1.0.0
+
+  # Screen Brightness & Wakelock
+  screen_brightness: ^1.0.1
+  wakelock_plus: ^1.2.8
+
+  # Markdown
+  flutter_markdown: ^0.7.4
+  markdown: ^7.2.2
+
+  # HTML Renderer
+  flutter_widget_from_html: ^0.15.2
+
+  # Home Widget (桌面小组件)
+  home_widget: ^0.7.0
+  flutter_local_notifications: ^21.0.0
+
+  # Background Service (Foreground Service for Android - 后台下载保活)
+  flutter_background_service: ^5.0.3
+  flutter_background_service_android: ^6.0.0
+
+  # Image Cropper (图片裁剪)
+  image_cropper: ^8.0.2
+
+  # Drag and Drop Reordering
+  flutter_reorderable_grid_view: ^5.1.3
+
+  # Card Swiper - 卡片滑动库
+  flutter_card_swiper: ^7.0.0
+  rive: ^0.14.5
+  toml: ^0.18.0
+  flutter_svg: ^2.0.10+1
+
+  # FFI helper (calloc / malloc for passing strings to native code — used by
+  # the metronome Oboe bridge in lib/lab/demos/metronome/ffi_bindings.dart).
+  ffi: ^2.1.0
+  characters: ^1.4.1
+  # 路径拼接（lib/services/lab_image_cache_service.dart 等运行时代码使用）
+  path: ^1.9.1
+
+  # nx-kv 契约客户端 —— **生成物**，来自 nx-kv 仓库的 contract/dart（零依赖）。
+  # 不手写接口：服务端自述出参类型，生成为强类型 Dart 方法，指纹见 contractHash。
+  #
+  # 来源是 pub.dev 的语义版本，不再跟 git 分支：
+  # 版本号口径 = <兼容纪元>.<发布计数>.0，nx-kv 侧推标签 dart-v* 即发布，
+  # caret 语义（>=1.76.0 <2.0.0）覆盖日常契约演进 —— 只有删字段/改类型/改必填
+  # 才会升到 2.0.0，那是需要人确认的一次。
+  # 因此**本文件此后不用再改**，也不再需要「每夜开分支改 lock」的流水线。
+  #
+  # 版本推进策略（定案 2026-12-01）：**不钉具体版本，每次构建取范围内最新**。
+  #   - CI（build-apk / deploy-web）在 `flutter pub get` 之后多跑一句
+  #     `flutter pub upgrade nx_kv_client`，pub.dev 上 nx-kv 发的新包自动生效，
+  #     本仓库不会有任何 diff、不需要分支或 PR。
+  #   - 本地想跟上同样的版本，手跑一次 `flutter pub upgrade nx_kv_client`。
+  #     注意 pubspec.lock 存在时 `pub get` 本身**不会**前进（pub 的规则），
+  #     所以「取最新」这件事只能由 upgrade 触发，不是 get。
+  #     本地跑 upgrade 请带上镜像口径：`PUB_HOSTED_URL=https://pub.flutter-io.cn`，
+  #     否则 lock 里 243 条源 url 会从镜像改写成 pub.dev，还会顺带升 6 个无关包
+  #     （含 built_collection 5→6）。CI 里无所谓 —— 它不提交 lock。
+  #   - pubspec.lock 里那条因此只是本地/IDE 的初始快照，会随时更新，不必吝惜。
+  #
+  # 面板 UI：整页由包提供（客户端 + 会话编排 + UI 全在包里），fr 只实现 NxKvHost
+  # （transport + 称呼 + 选图），见 lib/lab/demos/mnws/nxkv_lab/。
+  # 版本与本行上方同一个口径：每次构建 upgrade 到范围内最新，本文件不用再改。
+  #
+  # 下界写 1.76.9 而不是更小：这一版才把 board.list / file.upload 写进契约
+  # （组树与插图依赖它），解析到更早的版本会编译不过。
+  nx_kv_lab: ^1.76.11
+  nx_kv_client: ^1.76.11
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  # 测试直接引用的传递依赖（须显式声明，否则 depend_on_referenced_packages 报警）
+  # · fake_async —— test/lab/demo_session_host_test.dart
+  fake_async: ^1.3.3
+  # · shared_preferences_platform_interface —— test/core/game_kit/lobby/game_identity_test.dart
+  shared_preferences_platform_interface: ^2.4.2
+
+  # The "flutter_lints" package below contains a set of recommended lints to
+  # encourage good coding practices. The lint set provided by the package is
+  # activated in the `analysis_options.yaml` file located at the root of your
+  # package. See that file for information about deactivating specific lint
+  # rules and activating additional ones.
+  flutter_lints: ^6.0.0
+
+  # App Icon Generator
+  flutter_launcher_icons: ^0.14.2
+
+  # JSON Serialization Code Generation
+  build_runner: ^2.4.13
+  json_serializable: ^6.8.0
+
+  # Hive TypeAdapter Code Generation
+  # 版本约束：镜像 pub.flutter-io.cn 最高只有 2.0.1，不能直接升 2.2.x。
+  # 2.0.1 会把 analyzer 锁在 6.x（Dart 3.5 时代），解析不了项目里 Dart 3.8+
+  # 的空感知元素语法（`?overlay`）—— 已把那两处语法改写为等价的 if-null 写法。
+  hive_generator: ^2.0.1
+
+# For information on the generic Dart part of this file, see the
+# following page: https://dart.dev/tools/pub/pubspec
+
+# The following section is specific to Flutter packages.
+flutter:
+
+  # The following line ensures that the Material Icons font is
+  # included with your application, so that you can use the icons in
+  # the material Icons class.
+  uses-material-design: true
+
+  assets:
+    - assets/rive/smiley_stress_reliever.riv
+    - assets/rive/douzi.riv
+    - assets/rive/pendulum/
+    - assets/rive/input_machine/
+    - assets/data/character_profiles/douzi_profile.json
+    - assets/data/chess_endgames/
+    - assets/animal/
+    - assets/animals/
+    - assets/audio/
+    - assets/line/sfx/
+    - assets/lab-demo-icons/
+
+  # An image asset can refer to one or more resolution-specific "variants", see
+  # https://flutter.dev/to/resolution-aware-images
+
+  # For details regarding adding assets from package dependencies, see
+  # https://flutter.dev/to/asset-from-package
+
+  # 品牌字标字体（设置页头「fr」lockup，见 lib/core/ui/brand/fr_wordmark.dart）。
+  # 静态 ExtraBold 实例（勿换可变字体——Flutter 不做 weight 实例化，会渲染默认 400）。
+  # 来源 fonts.gstatic.cn/s/nunito/v32/XRXI3I6Li01BKofiOc5wtlZ2di8HDDsmRTM.ttf
+  fonts:
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito-ExtraBold.ttf
+          weight: 800
+
+  # To add custom fonts to your application, add a fonts section here,
+  # in this "flutter" section. Each entry in this list should have a
+  # "family" key with the font family name, and a "fonts" key with a
+  # list giving the asset and other descriptors for the font. For
+  # example:
+  # fonts:
+  #   - family: Schyler
+  #     fonts:
+  #       - asset: fonts/Schyler-Regular.ttf
+  #       - asset: fonts/Schyler-Italic.ttf
+  #         style: italic
+  #   - family: Trajan Pro
+  #     fonts:
+  #       - asset: fonts/TrajanPro.ttf
+  #       - asset: fonts/TrajanPro_Bold.ttf
+  #         weight: 700
+  #
+  # For details regarding fonts from package dependencies,
+  # see https://flutter.dev/to/font-from-package
+
+# App Icon Configuration
+flutter_launcher_icons:
+  android: true
+  ios: true
+  remove_alpha_ios: false
+  image_path: "res/IMG3_android.png"
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "res/IMG3_android.png"

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+（API 31）系统强制使用 SplashScreen API，values/styles.xml 的
+         windowBackground 在此版本上不决定启动画面，必须单独配置。
+
+         ★ 图标用静态 vector，不用 AVD：
+           部分 ROM 不解析 animated-vector 形式的启动图标，会静默回退到应用
+           图标 —— 用户看到的就是一块白色直角方块（adaptive icon 的 #FFFFFF
+           未经 mask 渲染）。改用静态 drawable 换成各 ROM 都支持的路径。
+           画布 288dp、内容高 141dp（落在 192dp 可见圆内），见
+           drawable/splash_system_icon.xml。
+
+         ★ 为什么系统阶段固定 mint 配色：
+           这段启动画面由系统在应用进程启动_之前_绘制，读不到 SharedPreferences
+           里的 app_theme_mode，无法按主题改色。固定用默认主题（zen）的 mint
+           配色；其余主题用户在 Flutter 首帧看到自己的配色接管（全屏、无遮罩，
+           见 lib/app_lifecycle/splash/）。
+
+         ★ windowSplashScreenIconBackgroundColor：
+           不写时系统会给启动图标垫一层白色圆底，浅色主题下就是启动页正中
+           一块白斑。这里与启动底色取同值，等于让它不可见 —— 即便某条 ROM
+           路径回退到 adaptive 应用图标，垫底也与窗口底同色。
+
+         ★ 状态栏/导航栏：
+           平台主题默认的 statusBarColor 是 colorPrimaryDark（#AAAAAA 一类灰），
+           启动时顶部会出现一条灰带。显式给成启动底色，系统阶段就是真正的全屏。
+
+         注意：启动阶段不跟随系统深色模式 —— 曾用 values-night(-v31) 覆盖出
+         #17171A 深色底，导致开深色模式的设备（无论 App 内选什么主题）冷启动
+         都是黑屏。现全机型统一走本文件的浅色中性底，App 主题色由
+         MainActivity.applyThemedSplash 在 onCreate 接管。 -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@color/splash_background</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_system_icon</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_background</item>
+        <item name="android:statusBarColor">@color/splash_background</item>
+        <item name="android:navigationBarColor">@color/splash_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

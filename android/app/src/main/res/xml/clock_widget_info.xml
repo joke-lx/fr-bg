@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="180dp"
+    android:minHeight="200dp"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/clock_widget"
+    android:previewLayout="@layout/clock_widget"
+    android:resizeMode="horizontal|vertical"
+    android:description="@string/widget_description_clock"
+    android:widgetCategory="home_screen">
+</appwidget-provider>

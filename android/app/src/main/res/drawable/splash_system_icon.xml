@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ 系统 SplashScreen 的启动图标（静态帧）。
+     不参与主题选择：系统在应用进程启动前就绘制了它，读不到 SharedPreferences，
+     固定用默认主题 zen 的 mint 配色。
+
+     ★ 画布为什么是 288dp：
+       系统（SplashScreenView）把 `windowSplashScreenAnimatedIcon` 放进一个
+       288dp 的图标区域里，并按「内容占 intrinsic 的比例」等比呈现 —— 与
+       intrinsic 的具体数值无关，比例才是尺寸。上一版误按 108dp 画布设计，
+       同一份内容占 intrinsic 的比例从 45.6% 涨到 77%，放大到 288dp 区域后
+       豆荚撑到屏宽 45%（实测截图 570/1260 px，高宽比 0.931 = 原稿 bbox），
+       比 Flutter 首帧的 141dp 大出近六成。
+       288dp 画布 × scale 0.72 → 内容高 141dp、宽 131dp，落在 192dp 可见圆内
+       （对角半径 91.1dp < 96dp），与 lib/app_lifecycle/splash/ 的 artSize 同尺寸，
+       系统 → Flutter 交接不再有缩放跳变。
+
+     ★ 为什么不用 animated-vector：
+       部分 ROM（ColorOS / HyperOS 一类）不解析 AVD 形式的启动图标，会静默回退
+       到应用图标 —— 于是用户看到的是一块白色直角方块（adaptive icon 的
+       background #FFFFFF 未经 mask 渲染）。静态 vector 走的是一条更老的、
+       各 ROM 都支持的路径，稳定性优先。动效由 Flutter 首帧的全屏动画承担
+       （lib/app_lifecycle/splash/），系统这段只负责「别闪、别白卡」。
+
+     结构：外层 group（几何变换，scale 0.72）> group name="bounce" > 内容。
+     splash_icon_animated.xml 仍引用本文件，需要时可重新启用动效。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="448"
+    android:viewportHeight="448">
+
+    <group
+        android:pivotX="224"
+        android:pivotY="224"
+        android:scaleX="0.72"
+        android:scaleY="0.72">
+
+        <group
+            android:name="bounce"
+            android:pivotX="224"
+            android:pivotY="224">
+
+            <path
+                android:fillColor="#8BD2A5"
+                android:pathData="M104 328 C64 309 70 263 92 231 C111 204 145 198 169 180 C190 164 196 136 221 116 C246 95 266 94 282 73 C302 45 320 52 337 63 C348 70 345 81 331 80 C316 77 309 91 319 111 C341 151 343 192 325 233 C303 281 267 321 221 344 C179 365 129 366 104 328 Z" />
+
+            <path
+                android:fillColor="#FFFFFF"
+                android:fillAlpha="0.45"
+                android:pathData="M103 329 C127 341 161 337 190 326 C229 311 264 286 291 257 C317 228 332 190 328 153 C327 143 321 141 317 153 C307 173 293 175 274 182 C256 190 249 206 246 224 C241 244 224 242 210 250 C193 261 184 277 163 278 C143 279 129 291 123 309 C119 321 111 325 103 329 Z" />
+
+            <group>
+                <clip-path android:pathData="M104 328 C64 309 70 263 92 231 C111 204 145 198 169 180 C190 164 196 136 221 116 C246 95 266 94 282 73 C302 45 320 52 337 63 C348 70 345 81 331 80 C316 77 309 91 319 111 C341 151 343 192 325 233 C303 281 267 321 221 344 C179 365 129 366 104 328 Z" />
+
+                <path
+                    android:fillColor="#68BD88"
+                    android:pathData="M129,305 a36,36 0 1,0 72,0 a36,36 0 1,0 -72,0 Z" />
+                <path
+                    android:fillColor="#68BD88"
+                    android:pathData="M195,272 a36,36 0 1,0 72,0 a36,36 0 1,0 -72,0 Z" />
+                <path
+                    android:fillColor="#68BD88"
+                    android:pathData="M250,219 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0 Z" />
+
+                <group
+                    android:name="dot1"
+                    android:pivotX="165"
+                    android:pivotY="305">
+                    <path
+                        android:fillColor="#F6AEC2"
+                        android:pathData="M135,305 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0 Z" />
+                    <path
+                        android:fillColor="#FFFFFF"
+                        android:fillAlpha="0.8"
+                        android:pathData="M149,295 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z" />
+                </group>
+
+                <group
+                    android:name="dot2"
+                    android:pivotX="231"
+                    android:pivotY="272">
+                    <path
+                        android:fillColor="#F6D277"
+                        android:pathData="M201,272 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0 Z" />
+                    <path
+                        android:fillColor="#FFFFFF"
+                        android:fillAlpha="0.8"
+                        android:pathData="M215,262 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z" />
+                </group>
+
+                <group
+                    android:name="dot3"
+                    android:pivotX="284"
+                    android:pivotY="219">
+                    <path
+                        android:fillColor="#5FC78B"
+                        android:pathData="M256,219 a28,28 0 1,0 56,0 a28,28 0 1,0 -56,0 Z" />
+                    <path
+                        android:fillColor="#FFFFFF"
+                        android:fillAlpha="0.8"
+                        android:pathData="M269.0,209.5 a5.5,5.5 0 1,0 11.0,0 a5.5,5.5 0 1,0 -11.0,0 Z" />
+                </group>
+
+            </group>
+        </group>
+    </group>
+</vector>
