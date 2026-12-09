@@ -241,7 +241,7 @@ Future<void> _runDownload(
   _BgController ctrl,
 ) async {
   const fileKey = 'dadouzi_latest_apk';
-  const url = 'http://47.110.80.47:8988/files/by-key/$fileKey';
+  const url = 'https://43.143.58.89/files/by-key/$fileKey';
 
   try {
     final dir = await getApplicationDocumentsDirectory();

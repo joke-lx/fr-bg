@@ -1,6 +1,8 @@
 /// API 配置：baseUrl、超时、重试策略等。
 ///
-/// 生产环境预置 `http://47.110.80.47:8988`，支持运行时切换。
+/// `production()` 供 APK 更新元数据探测使用，指向大豆子分发服务器
+/// （43.143.58.89，Caddy file_server）；goframe 业务后端走独立配置，
+/// 两者互不影响。
 class ApiConfig {
   final String baseUrl;
   final Duration timeout;
@@ -12,11 +14,9 @@ class ApiConfig {
     this.maxRetries = 3,
   });
 
-  /// 预置生产环境。当前为真机调试模式：通过 `adb reverse tcp:8080 tcp:8080`
-  /// 将真机 127.0.0.1:8080 重定向到开发机的 :8080 后端。
-  /// 切回公网部署时改成 `'http://47.110.80.47:8988'` 之类。
+  /// 预置生产环境：大豆子 APK 分发服务器。
   factory ApiConfig.production() => const ApiConfig(
-        baseUrl: 'http://47.110.80.47:8988',
+        baseUrl: 'https://43.143.58.89',
       );
 
   ApiConfig copyWith({

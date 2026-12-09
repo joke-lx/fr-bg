@@ -52,7 +52,10 @@ class DownloadController {
 
 // 创建配置好basePath的API客户端
 class ApiService {
-  static const String baseUrl = 'http://47.110.80.47:8988';
+  // 大豆子 APK 更新分发服务器（43.143.58.89，Caddy file_server）。
+  // 注意：这里只承载 APK 更新流量；AI 聊天等后端流量走 lib/api（goframe 47.110.80.47），
+  // 两套 baseUrl 独立，改一处不影响另一处。
+  static const String baseUrl = 'https://43.143.58.89';
 
   // 获取APK元数据（用于检查更新）— 委托 lib/api 规范层（ApkDownloadEndpoint）
   static Future<({int? size, String? uploadTime})?> getApkMetadata() async {
