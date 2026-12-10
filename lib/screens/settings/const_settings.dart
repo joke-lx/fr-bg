@@ -5,6 +5,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_reorderable_grid_view/entities/reorderable_animation_config.dart';
 
+import '../../core/ui/drag_feedback.dart';
+
 // ── 快捷格子（主页面钉选区 / 管理弹窗共用一套网格参数） ─────────
 const int kSettingsCellCrossAxisCount = 4;
 const double kSettingsCellSpacing = 10.0;
@@ -21,11 +23,14 @@ const double kSettingsCellLabelSize = 10.0;
 // 邻居让位 280ms 过冲、落位 360ms 飞回槽位、提交重排 260ms 兜底。
 const Duration kSettingsDragLongPressDelay = Duration(milliseconds: 200);
 const double kSettingsDragFeedbackScale = 1.10;
-const ReorderableAnimationConfig kSettingsDragConfig =
+final ReorderableAnimationConfig kSettingsDragConfig =
     ReorderableAnimationConfig(
-      dragFeedbackDuration: Duration(milliseconds: 200),
-      dragFeedbackCurve: Curves.easeOutBack,
-      draggingPositionChangeDuration: Duration(milliseconds: 280),
+      dragFeedback: dragFeedbackScale(
+        scale: kSettingsDragFeedbackScale,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutBack,
+      ),
+      draggingPositionChangeDuration: const Duration(milliseconds: 280),
       draggingPositionChangeCurve: Curves.easeOutBack,
       releasedItemDuration: Duration(milliseconds: 360),
       releasedItemCurve: Curves.easeOutBack,

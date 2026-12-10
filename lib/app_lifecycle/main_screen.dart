@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/nav/nav_catalog.dart';
 import '../core/nav/nav_pins_notifier.dart';
+import '../core/ui/drag_feedback.dart';
 import '../core/ui/global/nav/main.dart';
 import '../core/ui/global/sheet/main.dart';
 import 'apk_auto_update_host.dart';
@@ -112,17 +113,23 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                       // 飞回槽位并过冲 settle；提交重排 260ms 同曲线兜底。
                       child: ReorderableBuilder<String>.builder(
                         longPressDelay: const Duration(milliseconds: 200),
-                        feedbackScaleFactor: 1.10,
-                        animationConfig: const ReorderableAnimationConfig(
-                          dragFeedbackDuration: Duration(milliseconds: 200),
-                          dragFeedbackCurve: Curves.easeOutBack,
-                          draggingPositionChangeDuration: Duration(
+                        animationConfig: ReorderableAnimationConfig(
+                          dragFeedback: dragFeedbackScale(
+                            scale: 1.10,
+                            duration: const Duration(milliseconds: 200),
+                            curve: Curves.easeOutBack,
+                          ),
+                          draggingPositionChangeDuration: const Duration(
                             milliseconds: 280,
                           ),
                           draggingPositionChangeCurve: Curves.easeOutBack,
-                          releasedItemDuration: Duration(milliseconds: 360),
+                          releasedItemDuration: const Duration(
+                            milliseconds: 360,
+                          ),
                           releasedItemCurve: Curves.easeOutBack,
-                          positionChangeDuration: Duration(milliseconds: 260),
+                          positionChangeDuration: const Duration(
+                            milliseconds: 260,
+                          ),
                           positionChangeCurve: Curves.easeOutBack,
                         ),
                         dragChildBoxDecoration: BoxDecoration(

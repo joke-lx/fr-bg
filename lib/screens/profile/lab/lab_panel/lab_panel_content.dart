@@ -6,8 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_reorderable_grid_view/entities/reorderable_animation_config.dart';
 import 'package:flutter_reorderable_grid_view/widgets/widgets.dart';
 
-import '../../../../lab/lab_container.dart';
+import '../../../../core/ui/drag_feedback.dart';
 import '../../../../core/ui/lab/icons/main.dart';
+import '../../../../lab/lab_container.dart';
 import '../providers/lab_card_provider.dart';
 import 'const_lab_panel.dart';
 import 'lab_panel_colors.dart';
@@ -151,10 +152,14 @@ class _LabPanelContentState extends State<LabPanelContent> {
                     if (favoriteTitles.isNotEmpty)
                       ReorderableBuilder<String>.builder(
                         longPressDelay: kLabFavoriteLongPressDelay,
-                        animationConfig: const ReorderableAnimationConfig(
-                          dragFeedbackDuration: Duration.zero,
+                        // lab 收藏面板不要拾起缩放：scale=1.0 + duration=0
+                        // 保持原「无反馈动画」手感（默认 builder 会放大 1.05）。
+                        animationConfig: ReorderableAnimationConfig(
+                          dragFeedback: dragFeedbackScale(
+                            scale: 1.0,
+                            duration: Duration.zero,
+                          ),
                         ),
-                        feedbackScaleFactor: 1.0,
                         dragChildBoxDecoration: BoxDecoration(
                           color: Theme.of(context).colorScheme.onSurface.withValues(
                             alpha: kLabFavoritePressOverlayAlpha,

@@ -123,7 +123,6 @@ class _SortableGrid extends ConsumerWidget {
       child: ReorderableBuilder<String>.builder(
         // 原长按手感（200ms）：区分点按打开 / 拖动，编辑弹窗同一参数。
         longPressDelay: kSettingsDragLongPressDelay,
-        feedbackScaleFactor: kSettingsDragFeedbackScale,
         animationConfig: kSettingsDragConfig,
         dragChildBoxDecoration: settingsDragChildDecoration(cs.onSurface),
         onDragStarted: onDragStarted,
