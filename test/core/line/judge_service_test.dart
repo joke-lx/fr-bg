@@ -5,16 +5,17 @@ import 'package:dadouzi_fr/core/line/engine/judge_service.dart';
 void main() {
   group('judge', () {
     test('perfect / great / good windows', () {
+      // 当前窗口以 constants.dart 为准：perfect ≤70、great ≤130、good ≤200。
       expect(judge(0, 1).label, JudgeResultLabel.perfect);
-      expect(judge(50, 1).label, JudgeResultLabel.perfect);
-      expect(judge(51, 1).label, JudgeResultLabel.great);
-      expect(judge(100, 1).label, JudgeResultLabel.great);
-      expect(judge(101, 1).label, JudgeResultLabel.good);
-      expect(judge(150, 1).label, JudgeResultLabel.good);
+      expect(judge(70, 1).label, JudgeResultLabel.perfect);
+      expect(judge(71, 1).label, JudgeResultLabel.great);
+      expect(judge(130, 1).label, JudgeResultLabel.great);
+      expect(judge(131, 1).label, JudgeResultLabel.good);
+      expect(judge(200, 1).label, JudgeResultLabel.good);
     });
 
     test('outside good is Miss with zero points', () {
-      final r = judge(151, 1);
+      final r = judge(201, 1);
       expect(r.label, JudgeResultLabel.miss);
       expect(r.text, 'Miss');
       expect(r.points, 0);
