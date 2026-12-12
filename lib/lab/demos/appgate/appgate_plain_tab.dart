@@ -172,9 +172,14 @@ class _AppGatePlainTabState extends State<AppGatePlainTab> {
               '看不到明文时按顺序检查：\n'
               '1. 网关页已打开「HTTPS 解密」开关；\n'
               '2. 已配置目标域名或勾选目标应用；\n'
-              '3. 目标应用已信任导出的 Root CA\n'
-              '   （未信任 / 证书固定会回退透传，抓包页\n'
-              '   会留下 TLS 拒绝说明记录）。',
+              '3. 目标应用信任 Root CA——Android 7+ 第三方应用\n'
+              '   默认【不】信任用户证书：需 root 装入系统证书区\n'
+              '   （scripts/appgate_install_system_ca.sh）或目标应用\n'
+              '   是信任 user 证书的 debug 构建；\n'
+              '4. 不满足第 3 步时解密必被拒绝：抓包页会有\n'
+              '   「TLS 握手被拒绝」记录并回退透传，明文不可得。\n'
+              '   解密开启时 QUIC(UDP 443) 与 IPv6 已自动引导回\n'
+              '   TCP/IPv4，不会因协议绕过而漏抓。',
               style: TextStyle(color: c.textMuted, fontSize: 12, height: 1.6),
             ),
           ],

@@ -452,7 +452,28 @@ class _AppGateGatewayTabState extends State<AppGateGatewayTab> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '需将 Root CA 安装到用户证书；Android 7+ 默认仅本 App 与信任用户证书的应用可见，SSL Pinning 无法解密（会自动回退透传）。',
+              '看明文的前提：目标应用必须信任此 Root CA（必读）',
+              style: TextStyle(
+                color: c.text,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Android 7 起第三方应用默认【不】信任用户安装的证书。不满足下面任意一条时，'
+              '解密会被目标应用拒绝：抓包页出现「TLS 握手被拒绝」记录并自动回退透传，'
+              '明文永远出不来——这是系统安全机制，不是 App 故障：',
+              style: TextStyle(color: c.textMuted, fontSize: 11, height: 1.45),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '① Root / 可写系统分区：把 CA 装入系统证书区（一键脚本 '
+              'scripts/appgate_install_system_ca.sh，见文档 §3.1；装完重启目标应用）；\n'
+              '② 目标应用是自己构建的 debug 包：在其 networkSecurityConfig 信任 user 证书；\n'
+              '③ 都办不到 → 该应用只能抓加密流量，无法看明文（平台限制）。\n'
+              '没有 root 时可先用浏览器（Chrome 等信任用户证书）+ 目标域名验证链路。'
+              '解密开启时会自动屏蔽 QUIC(UDP 443) 并把 IPv6 流量引导回 IPv4，避免流量绕过解密。',
               style: TextStyle(color: c.textMuted, fontSize: 11, height: 1.45),
             ),
             const SizedBox(height: 10),

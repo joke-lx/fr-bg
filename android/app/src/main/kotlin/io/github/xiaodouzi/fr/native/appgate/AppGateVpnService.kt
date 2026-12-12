@@ -128,6 +128,18 @@ class AppGateVpnService : VpnService() {
             // 同理：网络类型初始值也必须在 establish 之前采集——establish 后
             // activeNetwork 是 VPN 自身（无 WiFi transport），WiFi 会被误判成移动。
             val initialNetwork = detectNetwork()
+            // IPv6 引导（反馈第 5 轮）：底层有 IPv4 时把 ::/1 + 8000::/1 也路由进
+            // TUN 并对 IPv6 TCP/UDP 回不可达——否则双栈网络（蜂窝普遍 IPv6 优先）上
+            // 应用直接走 IPv6，包不进 TUN，抓包/分应用控制/明文解密全部被绕过。
+            // IPv6-only 网络不注册 IPv6 路由（避免断网），流量会绕过抓包并明确提示。
+            // 个别 ROM 对 IPv6 路由校验异常：addRoute 失败只降级为「不引导」，
+            // 不让整个 VPN 启动失败。
+            val ipv6RejectEnabled = detectUnderlyingHasIpv4() && runCatching {
+                builder.addRoute(InetAddress.getByName("::"), 1)
+                builder.addRoute(InetAddress.getByName("8000::"), 1)
+                true
+            }.getOrDefault(false)
+            val ipv6Uncovered = !ipv6RejectEnabled
 
             vpnInterface = builder.establish()
                 ?: throw IllegalStateException("VPN 接口建立失败（可能被系统拒绝）")
@@ -158,6 +170,8 @@ class AppGateVpnService : VpnService() {
             }
             forwarder?.appOfKey = { key -> apps.uidToPackage(AppGateBus.getUid(key)) }
             forwarder?.onMitmFailure = { host, pkg, key, port -> emitMitmFailure(host, pkg, key, port) }
+            forwarder?.onQuicBlocked = { p, uid -> emitQuicBlocked(p, uid) }
+            forwarder?.ipv6Reject = ipv6RejectEnabled
             if (mitmConfig.enabled) {
                 val proxyPort = forwarder?.startLocalProxy()
                 if (proxyPort == null) mitmDegraded = true
@@ -169,10 +183,11 @@ class AppGateVpnService : VpnService() {
 
             promoteForeground()
             running = true
-            AppGateBus.setState(
-                VpnState.RUNNING,
-                if (mitmDegraded) "HTTPS 解密代理启动失败，已降级为原始抓包" else "",
-            )
+            val stateMessage = buildList {
+                if (mitmDegraded) add("HTTPS 解密代理启动失败，已降级为原始抓包")
+                if (ipv6Uncovered) add("IPv6 流量无法引导回 IPv4，可能绕过抓包与解密")
+            }.joinToString("；")
+            AppGateBus.setState(VpnState.RUNNING, stateMessage)
 
             ioThread = Thread({ packetLoop() }, "appgate-tun-read").apply { start() }
         } catch (e: Exception) {
@@ -229,6 +244,12 @@ class AppGateVpnService : VpnService() {
                 val n = input?.read(buf) ?: break
                 if (n <= 0) continue
                 val packet = buf.copyOf(n)
+                if (AppGateTunGuard.isIpv6(packet)) {
+                    // IPv6 引导：包已被 IPv6 路由拉进 TUN，这里回不可达促应用回退
+                    // IPv4；不产生抓包记录（否则 NDP/邻居探测会刷屏）。
+                    forwarder?.handleIpv6(packet)
+                    continue
+                }
                 // 抓包上报（解析与 hex 在 emitCapture 内）
                 val parsed = AppGatePacket.parse(packet)
                 if (AppGatePacket.isValid(parsed)) {
@@ -332,6 +353,32 @@ class AppGateVpnService : VpnService() {
                 summary = "TLS 握手被拒绝（客户端固定证书/未信任 CA，或上游服务器证书不可信），该应用+主机后续连接已回退透传",
                 rawHex = "",
                 blocked = false,
+            ),
+        )
+    }
+
+    /**
+     * 解密开启时 QUIC（UDP 443）被屏蔽的记录：HTTP/3 不经 TCP 代理，不屏蔽则
+     * 命中的应用永远不产生明文；屏蔽后应用回退 TCP/TLS 进入可解密链路。
+     */
+    private fun emitQuicBlocked(p: AppGatePacket, uid: Int) {
+        val pkg = apps.uidToPackage(uid)
+        val appName = apps.uidToAppName(uid) ?: "未知应用($uid)"
+        AppGateBus.emit(
+            CaptureEvent(
+                id = System.currentTimeMillis(),
+                tsMillis = System.currentTimeMillis(),
+                protocol = "UDP",
+                srcIp = p.srcIp, dstIp = p.dstIp,
+                srcPort = p.srcPort, dstPort = p.dstPort,
+                uid = uid,
+                packageName = pkg ?: "",
+                appName = appName,
+                bytes = p.raw.size,
+                flags = 0,
+                summary = "QUIC(UDP 443) 已屏蔽——HTTPS 解密开启时强制应用回退 TCP/TLS（否则解密永远看不到 HTTP/3 流量）",
+                rawHex = "",
+                blocked = true,
             ),
         )
     }
@@ -448,6 +495,26 @@ class AppGateVpnService : VpnService() {
         }
         return result.toList()
     }
+
+    /**
+     * 底层网络是否可用 IPv4（establish 之前采集，此时遍历的都是物理网络）。
+     *
+     * 只有存在可用 IPv4 时才注册 IPv6 路由做「IPv6 → IPv4」引导：IPv6-only
+     * 网络（部分蜂窝场景）下屏蔽 IPv6 等于断网，保持不注册并在启动状态里提示。
+     */
+    @Suppress("DEPRECATION") // allNetworks 在 API 31+ 有替代，但 minSdk 兼容场景仍最通用
+    private fun detectUnderlyingHasIpv4(): Boolean = runCatching {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        for (network in cm.allNetworks) {
+            val lp = cm.getLinkProperties(network) ?: continue
+            val hasIpv4 = lp.getLinkAddresses().any { link ->
+                val addr = link.address
+                addr is java.net.Inet4Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress
+            }
+            if (hasIpv4) return true
+        }
+        false
+    }.getOrDefault(false)
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

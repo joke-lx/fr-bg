@@ -100,6 +100,18 @@ class AppGateForwarder(
     @Volatile
     var onMitmFailure: (String, String?, String, Int) -> Unit = { _, _, _, _ -> }
 
+    /** QUIC（UDP 443）被屏蔽回调：解密开启时强制回退 TCP，记录一条可解释的抓包。 */
+    @Volatile
+    var onQuicBlocked: (AppGatePacket, Int) -> Unit = { _, _ -> }
+
+    /**
+     * IPv6 引导开关（底层网络有 IPv4 时开启）：IPv6 包路由进 TUN 后在这里回
+     * ICMPv6 不可达，促使应用立即回退 IPv4（进入可抓包/可解密链路）。
+     * IPv6-only 网络下保持 false（IPv6 路由未注册，包不会进 TUN）。
+     */
+    @Volatile
+    var ipv6Reject: Boolean = false
+
     /** HTTPS 解密本地代理；null 表示完全直连。 */
     @Volatile
     var localProxy: AppGateLocalProxy? = null
@@ -394,7 +406,27 @@ class AppGateForwarder(
 
     // ---------------- UDP ----------------
 
+    /**
+     * IPv6 引导：双栈网络下 IPv6 流量此前完全绕开 TUN（VPN 只注册 IPv4 路由时
+     * 包不进来；注册路由后则因解析器不支持而被静默丢弃，应用要等 SYN 重传超时
+     * 才回退 IPv4）。这里对可引导的 TCP/UDP 回 ICMPv6 不可达，应用立即回退。
+     */
+    fun handleIpv6(packet: ByteArray) {
+        if (!ipv6Reject) return
+        val meta = AppGateTunGuard.parseIpv6Header(packet) ?: return
+        if (!AppGateTunGuard.shouldSendUnreachable(meta)) return
+        runCatching { writeToTun(AppGateTunGuard.buildIcmpv6Unreachable(packet)) }
+    }
+
     private fun handleUdp(p: AppGatePacket) {
+        // QUIC 屏蔽（解密开启时）：HTTP/3 走 UDP 443，不经 TCP 代理——解密永远
+        // 看不到，且 CA 受信任的应用也不会留下任何明文或 TLS 拒绝记录。回端口
+        // 不可达让应用按协议立刻回退 TCP/TLS；开关关闭后本判定恒 false。
+        if (AppGateTunGuard.shouldBlockQuic(mitmConfig?.enabled == true, p.dstPort)) {
+            onQuicBlocked(p, uidResolver(p.key))
+            runCatching { writeToTun(AppGatePacket.buildIcmpUnreachable(p.raw)) }
+            return
+        }
         var sock = udpConns[p.key]
         if (sock == null) {
             sock = DatagramSocket()
