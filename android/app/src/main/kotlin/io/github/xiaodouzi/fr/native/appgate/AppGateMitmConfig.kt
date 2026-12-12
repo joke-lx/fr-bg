@@ -1,6 +1,7 @@
 package io.github.xiaodouzi.fr.native.appgate
 
 import android.content.Context
+import android.content.SharedPreferences
 
 /**
  * HTTPS 解密配置：默认关闭；只有命中「域名白名单」或「目标应用」的连接才会被解密，
@@ -10,8 +11,11 @@ import android.content.Context
  * 私有协议），只能按应用选择——命中即解密该应用的**全部** TLS 连接，无需填写域名。
  * 两种条件是「或」关系，可只用其一，也可同时使用。
  */
-class AppGateMitmConfig(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("appgate_mitm", Context.MODE_PRIVATE)
+class AppGateMitmConfig(private val prefs: SharedPreferences) {
+    /** Android 便捷构造：状态存放于应用默认 SharedPreferences。 */
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences("appgate_mitm", Context.MODE_PRIVATE),
+    )
 
     var enabled: Boolean
         get() = prefs.getBoolean(KEY_ENABLED, false)

@@ -137,6 +137,7 @@ Android 7（API 24）起，应用默认**不再信任用户安装的 CA**，只�
   - `AppGateHttpStreamTest`：请求转发、chunked 响应、重复 Content-Length 拒绝、204 + close 结束、明文块组装 `toPlainText`（分区结构 / 正文截断标记 / 导出限长标记）；
   - `AppGateMitmConfigTest`：命中判定（禁用 / 精确与通配域名 / 无 SNI 按应用命中 / 未知应用透传）与包名规范化；
   - `AppGateMitmFailureCacheTest`：失败键标记与按应用隔离、主机大小写归一、容量淘汰与 LRU 刷新、复位；拒绝判定纯函数 `isRejection`（SSL alert 恒拒绝 / 不回 alert 的 IOException 仅在服务端已发出握手消息后拒绝 / 未发字节的取消与停滞超时不误标 / 无关异常永不拒绝）。
+  - `AppGateLocalProxyEndToEndTest`：本地代理上游链路端到端回归（纯 JVM 真实 socket + 真实 TLS）。锁死三件事：80 端口明文 HTTP 必须真实转发到源站并截取双向明文；443 端口必须「服务端 TLS（SNI 窥探）→ 直连源站 → 客户端 TLS」双端终结成功；窥探回推的 ClientHello 必须作为前缀直写泵（PushbackInputStream 回推读会与底层阻塞读合并，曾导致 TLS 桥三方死锁）。上游 TLS 源站的叶子证书由被测 CA 签发、并装进 JVM 默认 SSLContext 信任库，整条链不绕过任何校验。这条测试是「误发 CONNECT 导致明文功能整体不可用」的回归锁：旧实现下两用例必挂（握手前就 4xx 失败）。
 - Dart 侧（`flutter test test/lab/appgate_plaintext_test.dart`）：明文块分区解析、CRLF 归一、两类截断标记剥离、残缺行跳过、JSON 美化与失败兜底、二进制正文识别。
 - 运行方式（本机需 JDK 21）：
 

@@ -7,6 +7,15 @@
 
 ---
 
+## 2026-12-12
+
+### fix（appgate，HTTPS 明文抓包不可用）
+
+- **fix** 根治「装了 CA 也抓不到明文」：本地代理此前把源站当 HTTP 代理用，向 `host:443` 直连的 socket 误发 `CONNECT` 握手——真实源站不是代理，恒以 4xx 回绝，解密连接在 TLS 握手前 100% 失败且无任何记录，HTTPS 明文功能整体不可用。现改为直连源站后直接进入客户端 TLS（与透传链路同构），上游握手阶段加 15s 超时防挂死。
+- **fix** 修复 TLS 桥三方死锁（CONNECT 修复后暴露的第二层根因）：`PushbackInputStream.read(byte[], off, len)` 会把窥探回推的 ClientHello 与底层**阻塞**读合并，泵线程吐完回推字节后继续等客户端下一个字节，而客户端在等服务器握手消息、服务器又在等 ClientHello 进桥——三方互等直至 15s 超时。现窥探字节作为前缀直写 TLS 桥与透传泵，不再依赖回推读；顺带修复透传泵继承窥探阶段 15s 超时导致空闲连接被静默掐断的问题。
+- **fix** 80 端口明文 HTTP 同修：旧实现开启解密后根本没有上游转发 socket，请求被原样回显给应用自身（发不出去、也抓不到）；现建立真实双向转发并截取明文；响应端收到 `Connection: close` 时主动关闭双腿，不再残留占用。
+- **test** 新增 `AppGateLocalProxyEndToEndTest`（纯 JVM 真实 socket + 双端 TLS 端到端），锁死 80/443 两条上游链路；`AppGateCertificateAuthority` / `AppGateMitmConfig` 构造器拆出非 Android 版本供测试直构，行为不变。
+
 ## 2026-12-10
 
 ### 1.0.2

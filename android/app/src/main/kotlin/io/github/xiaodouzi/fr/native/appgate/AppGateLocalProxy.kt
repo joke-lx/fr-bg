@@ -1,6 +1,5 @@
 package io.github.xiaodouzi.fr.native.appgate
 
-import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.InputStream
 import java.io.PushbackInputStream
@@ -18,7 +17,10 @@ import javax.net.ssl.SSLSocket
  *
  * 不实现完整 HTTP 代理协议，只接受 APPGate 自己的 TCP 转发连接；因此无需监听
  * 0.0.0.0，也不暴露给设备上的其他应用。协议栈保持为：
- * TUN → 本地回环 TCP → CONNECT + 上游 TLS → 本地服务端 TLS → 双向 HTTP 流。
+ * TUN → 本地回环 TCP → 直连源站（上游 TLS）→ 本地服务端 TLS → 双向 HTTP 流。
+ *
+ * 上游是源站本身，不是 HTTP 代理：建立纯 TCP 连接后直接开始 TLS 握手，
+ * 绝不发 CONNECT（源站对 CONNECT 恒回 4xx，会让解密在握手前就失败）。
  */
 class AppGateLocalProxy(
     private val config: AppGateMitmConfig,
@@ -84,14 +86,17 @@ class AppGateLocalProxy(
         val target = readTarget(client.getInputStream())
         // 容量必须覆盖 TLS 窥探上限，否则窥探后的字节回推会抛异常。
         val input = PushbackInputStream(client.getInputStream(), AppGateTlsPeek.MAX_PEEK_BYTES)
+        val raw = client.getInputStream()
         val output = client.getOutputStream()
         if (target.port == 80) {
             // 明文 HTTP 解析同样只在开关开启时进行：关闭解密后代理可能因懒启动
             // 仍在运行，不能继续替用户解析全部应用的明文流量。
             if (config.enabled) {
-                plaintextHttp(input, output, target.host, target.port, target.key)
+                plaintextHttp(client, input, output, target.host, target.port, target.key)
             } else {
-                relay(input, output, target)
+                // 透传是长连接语义：不能带着握手超时进透传泵（空闲 15s 会被静默掐断）。
+                client.soTimeout = 0
+                relay(ByteArray(0), raw, output, target)
             }
             return
         }
@@ -105,30 +110,28 @@ class AppGateLocalProxy(
         val decryptable = peek.isTls && host != null &&
             (failureKey == null || !failures.isFailed(failureKey)) &&
             config.shouldIntercept(host, packageName)
+        // 透传是长连接语义：窥探阶段的握手超时不能带进透传泵，否则空闲 15s 的
+        // 连接会被 c2s 线程的读超时静默掐断（后续应用数据再也到不了源站）。
+        client.soTimeout = 0
         if (!decryptable) {
-            relay(input, output, target)
+            relay(peek.consumed, raw, output, target)
             return
         }
-        client.soTimeout = 0
         val upstream = Socket()
         track(upstream)
         var bridge: TlsBridge? = null
         try {
             if (!protect(upstream)) throw IllegalStateException("无法保护上游连接")
             upstream.connect(InetSocketAddress(InetAddress.getByName(host), target.port), UPSTREAM_CONNECT_TIMEOUT_MS)
-            upstream.soTimeout = 0
-            upstream.getOutputStream().apply {
-                write("CONNECT $host:${target.port} HTTP/1.1\r\nHost: $host:${target.port}\r\n\r\n".toByteArray(Charsets.US_ASCII))
-                flush()
-            }
-            val connectStatus = readConnectStatus(upstream.getInputStream())
-            if (!connectStatus) throw IllegalStateException("上游 CONNECT 失败")
+            // 上游握手阶段限定超时，防止源站不应答永久占用线程；握手成功后
+            // 在 serverTls 上恢复为 0（下游流量是长连接语义）。
+            upstream.soTimeout = CONNECT_AND_HANDSHAKE_TIMEOUT_MS
 
             // JSSE 只提供基于 Socket 的服务端 TLS：用回环 socket 承载已窥探的字节，
             // 避免 ClientHello 在流与 socket 之间丢失。
             val handshakeBytesSent = AtomicBoolean(false)
             val tlsBridge = try {
-                serveTls(input, output, host, target.port, handshakeBytesSent)
+                serveTls(peek.consumed, raw, output, host, target.port, handshakeBytesSent)
             } catch (e: Exception) {
                 // 客户端拒绝自签证书（SSL Pinning / 未信任用户 CA）：本条连接必然失败，
                 // 记录失败键让同「应用 + 主机」的后续连接直接透传，避免应用持续断网。
@@ -170,6 +173,14 @@ class AppGateLocalProxy(
                         keepAlive = AppGateHttpStream.exchange(
                             serverTls.inputStream, clientTls.outputStream, host, target.port, false, sink,
                         )
+                        if (!keepAlive) {
+                            // 响应端收到 Connection: close：连接语义已终止。主动关闭双腿，
+                            // 让阻塞在「应用→源站」方向的请求泵立刻退出，也把关闭传播给应用
+                            //（否则残留的 keep-alive 读会一直占着连接，应用收不到 FIN）。
+                            responseFailure.set(true)
+                            runCatching { clientTls.close() }
+                            runCatching { serverTls.close() }
+                        }
                     }
                 } catch (_: Exception) {
                     responseFailure.set(true)
@@ -212,15 +223,23 @@ class AppGateLocalProxy(
     }
 
     /**
-     * 以服务端身份终结 TLS：把 [input]（含已窥探回推的 ClientHello）灌入回环 socket，
-     * 再把 SSLSocket 产出的密文写回 [output]。两条泵线程随连接关闭自然结束。
+     * 以服务端身份终结 TLS：把 [prefix]（窥探阶段已消费的 ClientHello）先写入回环
+     * socket，再把 [rawInput]（窥探位置之后的原始流）持续灌入，SSLSocket 产出的
+     * 密文写回 [output]。两条泵线程随连接关闭自然结束。
+     *
+     * ClientHello 必须作为前缀直写、不能靠 PushbackInputStream 回推读回：
+     * JDK 的 `PushbackInputStream.read(byte[], off, len)` 会把回推字节和底层
+     * **阻塞**读合并——回推字节吐完后泵线程继续等客户端下一个字节，而客户端在
+     * 等服务器的握手消息、服务器又在等泵线程送进来的 ClientHello，三方互相等待
+     * 直接死锁（TLS 服务端侧的 15s 读超时只是迟到的表象）。
      *
      * [handshakeBytesSent] 在 egress 泵首次向客户端写出 TLS 记录时置位：握手失败时
      * 调用方据此区分「客户端看到了我们的证书才拒绝」（应记失败键）与
      * 「客户端未收到任何握手消息就断开」（正常取消，不记）。
      */
     private fun serveTls(
-        input: InputStream,
+        prefix: ByteArray,
+        rawInput: InputStream,
         output: java.io.OutputStream,
         host: String,
         port: Int,
@@ -238,7 +257,18 @@ class AppGateLocalProxy(
             val ingest = pump
             Thread({
                 try {
-                    input.copyTo(ingest.getOutputStream(), 8192)
+                    val ingestOut = ingest.getOutputStream()
+                    if (prefix.isNotEmpty()) {
+                        ingestOut.write(prefix)
+                        ingestOut.flush()
+                    }
+                    val buf = ByteArray(8192)
+                    while (true) {
+                        val n = rawInput.read(buf)
+                        if (n < 0) break
+                        ingestOut.write(buf, 0, n)
+                        ingestOut.flush()
+                    }
                 } catch (_: Exception) {
                     // 应用侧结束或连接被关闭
                 } finally {
@@ -280,35 +310,81 @@ class AppGateLocalProxy(
         }
     }
 
-    private fun plaintextHttp(input: InputStream, output: java.io.OutputStream, host: String, port: Int, key: String) {
-        val sink: (AppGateDecryptedMessage) -> Unit = { msg -> onMessage(msg, key) }
-        while (AppGateHttpStream.exchange(input, output, host, port, true, sink)) {
-            // keep-alive：继续处理下一条请求。
-        }
-    }
-
-    private fun readConnectStatus(input: InputStream): Boolean {
-        val response = ByteArrayOutputStream()
-        var matched = 0
-        val marker = "\r\n\r\n".toByteArray()
-        while (response.size() <= 16384) {
-            val value = input.read()
-            if (value < 0) return false
-            response.write(value)
-            if (value == marker[matched].toInt()) {
-                matched++
-                if (matched == marker.size) {
-                    val status = response.toString("ISO-8859-1").substringBefore("\r\n")
-                    return status.startsWith("HTTP/1.0 200 ") || status.startsWith("HTTP/1.1 200 ")
+    /**
+     * 明文 HTTP（80 端口）：开一条到源站的直连 socket，双向流式转发并截取明文。
+     *
+     * 与 TLS 路径同构：请求泵（应用 → 源站）在当前线程循环，响应泵（源站 → 应用）
+     * 跑在守护线程；任一侧失败即关闭双向连接。此前实现没有上游 socket，
+     * 请求被回显给应用自身，流量既发不出去也抓不到。
+     */
+    private fun plaintextHttp(
+        client: Socket,
+        input: InputStream,
+        output: java.io.OutputStream,
+        host: String,
+        port: Int,
+        key: String,
+    ) {
+        val upstream = Socket()
+        track(upstream)
+        try {
+            if (!protect(upstream)) throw IllegalStateException("无法保护上游连接")
+            upstream.connect(InetSocketAddress(InetAddress.getByName(host), port), UPSTREAM_CONNECT_TIMEOUT_MS)
+            upstream.soTimeout = 0
+            val sink: (AppGateDecryptedMessage) -> Unit = { msg -> onMessage(msg, key) }
+            val responseFailure = AtomicBoolean(false)
+            val responseThread = Thread({
+                try {
+                    var keepAlive = true
+                    while (keepAlive && !responseFailure.get()) {
+                        keepAlive = AppGateHttpStream.exchange(
+                            upstream.getInputStream(), output, host, port, false, sink,
+                        )
+                        if (!keepAlive) {
+                            // 源站宣告 Connection: close：关上游让请求泵的后续写失败，
+                            // 再关应用侧 socket 让阻塞在下一请求上的读取立刻返回。
+                            responseFailure.set(true)
+                            runCatching { upstream.close() }
+                            runCatching { client.close() }
+                        }
+                    }
+                } catch (_: Exception) {
+                    responseFailure.set(true)
+                    runCatching { upstream.close() }
+                    runCatching { client.close() }
                 }
-            } else {
-                matched = if (value == marker[0].toInt()) 1 else 0
+            }, "appgate-plain-response").apply { isDaemon = true; start() }
+            try {
+                var keepAlive = true
+                while (keepAlive && !responseFailure.get()) {
+                    keepAlive = AppGateHttpStream.exchange(
+                        input, upstream.getOutputStream(), host, port, true, sink,
+                    )
+                }
+            } finally {
+                responseFailure.set(true)
+                runCatching { upstream.close() }
+                runCatching { responseThread.join(500) }
             }
+        } finally {
+            untrack(upstream)
+            runCatching { upstream.close() }
         }
-        return false
     }
 
-    private fun relay(input: InputStream, output: java.io.OutputStream, target: Target) {
+    /**
+     * 非 TLS / 未命中流量的原始透传。
+     *
+     * [prefix] 是窥探阶段已消费的字节（TLS 时为 ClientHello）：必须先直写上游再
+     * 进入批量拷贝，原因与 [serveTls] 相同——PushbackInputStream 的回推读会合并
+     * 底层阻塞读，ClientHello 卡在泵缓冲里，TLS 透传会三方死锁。
+     */
+    private fun relay(
+        prefix: ByteArray,
+        input: InputStream,
+        output: java.io.OutputStream,
+        target: Target,
+    ) {
         // 非目标流量不做协议解析，原样双向透传。
         val upstream = Socket()
         track(upstream)
@@ -317,8 +393,18 @@ class AppGateLocalProxy(
             upstream.connect(InetSocketAddress(InetAddress.getByName(target.host), target.port), UPSTREAM_CONNECT_TIMEOUT_MS)
             upstream.soTimeout = 0
             val clientToServer = Thread({
-                input.copyTo(upstream.getOutputStream(), 8192)
-                runCatching { upstream.shutdownOutput() }
+                try {
+                    val out = upstream.getOutputStream()
+                    if (prefix.isNotEmpty()) {
+                        out.write(prefix)
+                        out.flush()
+                    }
+                    input.copyTo(out, 8192)
+                    runCatching { out.flush() }
+                    runCatching { upstream.shutdownOutput() }
+                } catch (_: Exception) {
+                    // 应用侧结束或连接被关闭
+                }
             }, "appgate-relay-c2s").apply { isDaemon = true; start() }
             try {
                 upstream.getInputStream().copyTo(output, 8192)

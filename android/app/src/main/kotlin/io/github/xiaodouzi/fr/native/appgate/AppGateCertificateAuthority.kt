@@ -30,11 +30,14 @@ import javax.net.ssl.SSLContext
 /**
  * APPGate 进程内证书中心：一个 Root CA + 按主机名缓存的叶子证书。
  *
- * Root 私钥保存在应用私有目录的 PKCS#12 中，永不导出；只导出 PEM 公钥证书。
+ * Root 私钥保存在 [keystoreDir] 的 PKCS#12 中，永不导出；只导出 PEM 公钥证书。
  * 这是个人调试工具，不是系统级 CA：用户证书不会默认被现代 Android 应用信任。
  * 叶子证书使用 IP SAN（直连 IP）或 DNS SAN（SNI），避免只设置 CN 的兼容性问题。
  */
-class AppGateCertificateAuthority private constructor(private val context: Context) {
+class AppGateCertificateAuthority(private val keystoreDir: File) {
+    /** Android 便捷构造：keystore 存放于应用私有 filesDir。 */
+    constructor(context: Context) : this(context.applicationContext.filesDir)
+
     private val lock = Any()
     private val leafContexts = LinkedHashMap<String, SSLContext>()
     private val random = SecureRandom()
@@ -51,7 +54,7 @@ class AppGateCertificateAuthority private constructor(private val context: Conte
             if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
                 Security.addProvider(BouncyCastleProvider())
             }
-            val file = File(context.filesDir, KEYSTORE_FILE)
+            val file = File(keystoreDir, KEYSTORE_FILE)
             if (file.exists()) {
                 runCatching { load(file) }.onFailure {
                     // 不静默轮换：用户可能已安装旧 CA，必须明确告知并允许重新生成。
@@ -133,7 +136,7 @@ class AppGateCertificateAuthority private constructor(private val context: Conte
         ssl
     }
 
-    /** 在已完成 CONNECT 的纯 TCP socket 上建立 HTTPS 客户端隧道，保留系统 CA 与主机名校验。 */
+    /** 在已连接源站的纯 TCP socket 上建立 HTTPS 客户端隧道，保留系统 CA 与主机名校验。 */
     fun sslSocketOver(plain: java.net.Socket, host: String): javax.net.ssl.SSLSocket {
         val factory = javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory
         // 默认工厂会按 host 自动设置 SNI；这里补上 HTTPS 主机名校验（含通配符规则）。
