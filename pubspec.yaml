@@ -114,6 +114,8 @@ dependencies:
 
   # File Opener (打开APK安装)
   open_filex: ^4.5.0
+  # App version (应用更新页显示当前版本)
+  package_info_plus: ^9.0.1
   # Share / Open with other apps
   share_plus: ^10.1.4
 

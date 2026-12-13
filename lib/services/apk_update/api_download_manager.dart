@@ -160,7 +160,10 @@ class ApkDownloadManager {
   static const _kApkUpdateTimeKey = 'apk_update_time';
   static const _kApkPausedTotalKey = 'apk_paused_total_bytes';
 
-  /// 自动下载开关：true → 应用启动时自动 checkUpdate，发现新版本自动下载
+  /// 自动下载开关：true → 应用启动时自动 checkUpdate，发现新版本自动下载。
+  ///
+  /// **首次安装默认开启**（见 [loadSavedState]）：本应用的分发渠道就是自动更新，
+  /// 默认关闭且没有可见开关时机制等于不存在。用户可在 设置 → 应用更新 关闭。
   static const _kAutoDownloadEnabledKey = 'apk_auto_download_enabled';
 
   /// 已成功下载/已见过的服务器上传时间（UTC ISO 串）。用于和下次 checkUpdate
@@ -296,7 +299,8 @@ class ApkDownloadManager {
       apkMetadata: prefs.getString(_kApkMetadataKey),
       // 持久化的是 UTC 串，读回时同样要转本地时区，否则重启后仍差 8 小时。
       apkUpdateTime: _formatLocalTime(prefs.getString(_kApkUpdateTimeKey)),
-      autoDownloadOnUpdate: prefs.getBool(_kAutoDownloadEnabledKey) ?? false,
+      // 默认开启：没有持久化的选择时按「自动更新」处理（分发渠道即自更新）。
+      autoDownloadOnUpdate: prefs.getBool(_kAutoDownloadEnabledKey) ?? true,
       // 与 apkUpdateTime 同源：SP 存 UTC 串，读回必须转本地，否则重启后差 8h
       lastSeenUploadTime:
           _formatLocalTime(prefs.getString(_kLastSeenUploadTimeKey)),
@@ -364,7 +368,12 @@ class ApkDownloadManager {
   /// uploadTime 与 [ApkDownloadState.lastSeenUploadTime] 不同，会自动调用
   /// [startDownload] 启动下载，无需用户手动操作。下载完成后由
   /// `_markLatestVersionSeen()` 记录已见版本。
-  Future<void> checkUpdate() async {
+  ///
+  /// [silent] = true（自动检查）：只发「有更新 / 下载开始 / 失败」这类
+  /// 有意义的事件；「正在检查」「已是最新」「暂未触发下载」不写系统消息
+  /// —— 自动更新默认开启后，冷启动每 15 分钟就可能查一次，例行日志会把
+  /// 系统消息面板刷成噪音。手动检查（设置页）保持完整事件流。
+  Future<void> checkUpdate({bool silent = false}) async {
     state.value = state.value.copyWith(
       isCheckingUpdate: true,
       statusMessage: '正在检查更新...',
@@ -437,7 +446,8 @@ class ApkDownloadManager {
         }
         // 不 await：让 UI 立即恢复，避免阻塞 checkUpdate 的状态更新
         unawaited(startDownload());
-      } else if (s.autoDownloadOnUpdate &&
+      } else if (!silent &&
+          s.autoDownloadOnUpdate &&
           updateTime != null &&
           updateTime == rawLastSeenUtc) {
         // 开关开启但版本号没变 → 显式记录一条"已是最新"
@@ -446,7 +456,7 @@ class ApkDownloadManager {
           title: '已是最新版本',
           detail: '上次下载版本：${_formatLocalTime(updateTime)}',
         );
-      } else if (s.autoDownloadOnUpdate) {
+      } else if (!silent && s.autoDownloadOnUpdate) {
         // 开关开启但不满足 shouldAuto（例如正在下载中）
         _emitSystemEvent(
           eventType: 'auto_apk_check_started',
@@ -461,7 +471,7 @@ class ApkDownloadManager {
         isCheckingUpdate: false,
         statusMessage: '未找到APK或服务器错误',
       );
-      if (state.value.autoDownloadOnUpdate) {
+      if (!silent && state.value.autoDownloadOnUpdate) {
         _emitSystemEvent(
           eventType: 'auto_apk_download_failed',
           title: '检查更新失败',
@@ -496,13 +506,10 @@ class ApkDownloadManager {
     // 不能让残留暂停态永久关掉自动下载。
     if (state.value.isDownloading) return;
 
-    _emitSystemEvent(
-      eventType: 'auto_apk_check_started',
-      title: '自动检查 APK 更新',
-      detail: '开关已开启，正在请求服务器元数据…',
-    );
+    // 静默模式：不写「正在检查」例行日志（默认开启后每次冷启动都会查一次，
+    // 会把系统消息面板刷满）；有更新 / 下载失败等有意义的事件仍会写入。
     try {
-      await checkUpdate();
+      await checkUpdate(silent: true);
     } catch (e) {
       _emitSystemEvent(
         eventType: 'auto_apk_download_failed',

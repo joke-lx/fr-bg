@@ -19,6 +19,7 @@ import '../../core/ui/brand/pea_pod_palette.dart';
 import '../../core/ui/global/nav/main.dart';
 import '../containers/theme_container.dart';
 import '../profile/easter_egg_modal.dart';
+import 'app_update_page.dart';
 import 'const_settings.dart';
 import 'pin_editor_sheet.dart';
 import 'pinned_grid.dart';
@@ -306,6 +307,17 @@ class _GeneralCard extends StatelessWidget {
           // 贴不满行宽（fr #41 golden 实测偏移 37.8px）。
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            ListTile(
+              leading: const Icon(Icons.system_update_alt),
+              title: const Text('应用更新'),
+              subtitle: const Text('检查并安装大豆子新版本'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const AppUpdatePage()),
+                );
+              },
+            ),
             ListTile(
               title: const Text('主题'),
               trailing: Row(

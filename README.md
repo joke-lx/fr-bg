@@ -22,7 +22,7 @@ fr 保持轻量（APPGate 的 VpnService 抓包/拦截 + BouncyCastle 等重依�
 - **块编辑笔记** — Block 模型 + RichText 内联格式
 - **日历** — 支持农历
 - **统一登录（authhub）** — PKCE + 扫码批准 + e2ekv 客户端加密
-- **APK 自动更新** — 检查 / 下载 / 断点续传（`lib/services/apk_update/`）
+- **APK 自动更新** — 默认开启：启动 / 回前台自动检查分发服务器，发现新版本带断点续传下载，完成后主屏弹安装提示；设置 → 应用更新 可看当前版本、开关与手动检查 / 安装（`lib/services/apk_update/` + `lib/screens/settings/app_update_page.dart`）
 - **主题系统** — 七套主题三层架构（tokens → strategy → extension）
 - **fr:// 路由** — 全局深链，原生与 Flutter 双向可达
 
