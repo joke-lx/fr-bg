@@ -1,16 +1,18 @@
 // Lab 模块引导文件
 // 集中注册所有 Demo 页面
 //
-// 本项目（大豆子 / fr-bg）只承载实验性的重型 Lab：APPGate。
-// 外壳与 fr 一致，Lab 列表只有 APPGate 一个条目。
+// 本项目（大豆子 / fr-bg）只承载实验性的重型 Lab：APPGate、视频通话。
+// 外壳与 fr 一致。
 
 import 'demos/appgate_demo.dart' show registerAppGateDemo;
 import 'demos/appgate/appgate_service.dart';
 import 'demos/appgate/appgate_session.dart' show AppGateSessionBridge;
+import 'demos/rtc_call_demo.dart' show registerRtcCallDemo;
 
 // 注册所有 Demo 页面
 void registerAllDemos() {
   registerAppGateDemo();
+  registerRtcCallDemo();
 }
 
 // 初始化 Lab 模块

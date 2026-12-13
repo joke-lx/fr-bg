@@ -6,8 +6,10 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>视频通话 demo 需要摄像头权限，用于本地预览并把画面发给对方</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>远程输入 demo 需要麦克风权限，用于把语音识别的文字同步到电脑</string>
+	<string>远程输入 demo 与视频通话 demo 需要麦克风权限，用于语音识别和通话声音</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>远程输入 demo 需要语音识别权限，用于把说的话转成文字同步到电脑</string>
 	<key>NSPhotoLibraryUsageDescription</key>

@@ -193,6 +193,9 @@ dependencies:
   nx_kv_lab: ^1.76.11
   nx_kv_client: ^1.76.11
 
+  # WebRTC 视频通话（Lab「视频通话」demo）：媒体面 P2P，信令走后端 rtc/v1
+  flutter_webrtc: ^1.7.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
