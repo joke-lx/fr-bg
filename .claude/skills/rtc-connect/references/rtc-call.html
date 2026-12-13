@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RTC Call · MVP</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0f0f1a;color:#e0e0e0;min-height:100vh;display:flex;flex-direction:column}
+header{background:#1a1a2e;padding:12px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #2a2a4a}
+header h1{font-size:18px;font-weight:600;color:#7c7cf0}
+#status{font-size:13px;color:#888;margin-left:auto}
+.container{flex:1;display:flex;flex-direction:column;max-width:1100px;margin:0 auto;padding:20px;width:100%}
+
+/* Room panel */
+#room-panel{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+#room-panel input{flex:1;min-width:200px;padding:10px 14px;border:1px solid #333;border-radius:8px;background:#1a1a2e;color:#e0e0e0;font-size:14px}
+#room-panel input:focus{outline:none;border-color:#7c7cf0}
+.btn{padding:10px 20px;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;transition:all .15s}
+.btn-primary{background:#7c7cf0;color:#fff}.btn-primary:hover{background:#6a6ad0}
+.btn-secondary{background:#2a2a4a;color:#e0e0e0}.btn-secondary:hover{background:#3a3a5a}
+.btn-danger{background:#e05050;color:#fff}.btn-danger:hover{background:#c04040}
+.btn-sm{padding:6px 14px;font-size:12px}
+
+/* Videos */
+#videos{display:flex;gap:12px;flex:1;min-height:0;margin-bottom:16px}
+.video-box{flex:1;position:relative;background:#000;border-radius:12px;overflow:hidden;min-height:240px;display:flex;align-items:center;justify-content:center}
+.video-box video{width:100%;height:100%;object-fit:cover;display:block}
+.video-box .label{position:absolute;bottom:8px;left:8px;background:rgba(0,0,0,.6);padding:4px 10px;border-radius:6px;font-size:12px;color:#aaa}
+.video-box .placeholder{font-size:14px;color:#555}
+
+/* Controls */
+#controls{display:flex;justify-content:center;gap:12px;padding:12px 0;flex-wrap:wrap}
+#controls button{display:flex;align-items:center;gap:6px}
+.toggle-on{background:#7c7cf0 !important}
+.toggle-off{background:#2a2a4a !important}
+
+/* Log */
+#log{background:#111122;border:1px solid #2a2a4a;border-radius:8px;padding:10px;max-height:120px;overflow-y:auto;font-family:monospace;font-size:11px;color:#888;margin-top:8px}
+#log .info{color:#7c7cf0}
+#log .warn{color:#f0a030}
+#log .error{color:#e05050}
+#log .ok{color:#50c050}
+
+/* Loading overlay */
+.loading{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(15,15,26,.85);align-items:center;justify-content:center;z-index:100;flex-direction:column;gap:16px}
+.loading.show{display:flex}
+.loading .spinner{width:40px;height:40px;border:3px solid #2a2a4a;border-top-color:#7c7cf0;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading p{font-size:14px;color:#aaa}
+
+#share-hint{background:#1a1a2e;border:1px solid #3a3a5a;border-radius:8px;padding:16px;margin-bottom:16px;display:none;text-align:center}
+#share-hint .code{font-size:28px;font-weight:700;color:#7c7cf0;letter-spacing:4px;margin:8px 0;cursor:pointer}
+#share-hint .code:hover{color:#9a9aff}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⏺ RTC Call</h1>
+  <span id="status">未连接</span>
+</header>
+
+<div class="container">
+
+  <!-- Room panel -->
+  <div id="room-panel">
+    <input id="room-code" type="text" placeholder="输入房间号 或留空创建" maxlength="8" style="text-transform:uppercase">
+    <button class="btn btn-primary" onclick="createRoom()">➕ 创建房间</button>
+    <button class="btn btn-secondary" onclick="joinRoom()">🔗 加入房间</button>
+    <button class="btn btn-danger" onclick="hangup()" style="display:none" id="btn-hangup">✕ 挂断</button>
+  </div>
+
+  <!-- Share hint -->
+  <div id="share-hint">
+    <div style="color:#888;font-size:13px;margin-bottom:4px">把房间号发给对方：</div>
+    <div class="code" id="room-code-display" onclick="copyCode()"></div>
+    <div style="font-size:12px;color:#555;margin-top:4px">点击复制 · 对方打开此页面 → 输入房间号 → 加入</div>
+  </div>
+
+  <!-- Videos -->
+  <div id="videos">
+    <div class="video-box" id="local-box">
+      <video id="local-video" autoplay playsinline muted></video>
+      <div class="label">📷 本地</div>
+    </div>
+    <div class="video-box" id="remote-box">
+      <video id="remote-video" autoplay playsinline></video>
+      <div class="label">📺 远端</div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div id="controls">
+    <button class="btn btn-sm toggle-on" id="btn-video" onclick="toggleVideo()">🎥 摄像头</button>
+    <button class="btn btn-sm toggle-on" id="btn-audio" onclick="toggleAudio()">🎤 麦克风</button>
+  </div>
+
+  <!-- Log -->
+  <div id="log"><span class="info">▸ 就绪。创建或加入房间以开始通话。</span></div>
+
+</div>
+
+<!-- Loading -->
+<div class="loading" id="loading">
+  <div class="spinner"></div>
+  <p id="loading-text">连接中...</p>
+</div>
+
+<script>
+// ─── Config ──────────────────────────────────────────
+const SERVER = '47.110.80.47:8988';
+const API = `http://${SERVER}`;
+const WS  = `ws://${SERVER}`;
+
+// ─── State ──────────────────────────────────────────
+let pc = null;
+let ws  = null;
+let localStream = null;
+let roomCode = '';
+let peerId = '';
+let videoEnabled = true;
+let audioEnabled = true;
+
+// ─── DOM refs ───────────────────────────────────────
+const $ = id => document.getElementById(id);
+const logEl = $('log');
+const statusEl = $('status');
+
+function log(msg, level='info') {
+  const d = new Date();
+  const t = `${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}:${d.getSeconds().toString().padStart(2,'0')}`;
+  logEl.innerHTML += `<div class="${level}">${t} ▸ ${msg}</div>`;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function setStatus(s) { statusEl.textContent = s; }
+function showLoading(t) { $('loading').classList.add('show'); $('loading-text').textContent = t; }
+function hideLoading() { $('loading').classList.remove('show'); }
+
+// ─── Media ──────────────────────────────────────────
+async function getMedia() {
+  if (localStream) return localStream;
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    $('local-video').srcObject = localStream;
+    log('摄像头+麦克风已获取', 'ok');
+    return localStream;
+  } catch (e) {
+    log('媒体获取失败（可能无权限或设备）: ' + e.message, 'warn');
+    return null;
+  }
+}
+
+function toggleVideo() {
+  if (!localStream) return;
+  videoEnabled = !videoEnabled;
+  localStream.getVideoTracks().forEach(t => t.enabled = videoEnabled);
+  $('btn-video').textContent = videoEnabled ? '🎥 摄像头' : '🚫 摄像头';
+  $('btn-video').className = 'btn btn-sm ' + (videoEnabled ? 'toggle-on' : 'toggle-off');
+}
+
+function toggleAudio() {
+  if (!localStream) return;
+  audioEnabled = !audioEnabled;
+  localStream.getAudioTracks().forEach(t => t.enabled = audioEnabled);
+  $('btn-audio').textContent = audioEnabled ? '🎤 麦克风' : '🔇 静音';
+  $('btn-audio').className = 'btn btn-sm ' + (audioEnabled ? 'toggle-on' : 'toggle-off');
+}
+
+// ─── ICE config ─────────────────────────────────────
+const ICE_SERVERS = [
+  { urls: 'stun:47.110.80.47:3478' },
+  { urls: 'turn:47.110.80.47:3478', username: 'webrtc', credential: 'ZpEaOsinQhoZ07px' }
+];
+
+// ─── PeerConnection ─────────────────────────────────
+function createPC() {
+  pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+
+  pc.onicecandidate = e => {
+    if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({
+        type: 'candidate', from: peerId,
+        candidate: { candidate: e.candidate.candidate, sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex }
+      }));
+    }
+  };
+
+  pc.ontrack = e => {
+    log('收到远端媒体流', 'ok');
+    $('remote-video').srcObject = e.streams[0];
+  };
+
+  pc.oniceconnectionstatechange = () => {
+    log('ICE: ' + pc.iceConnectionState);
+    if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+      setStatus('通话中');
+      hideLoading();
+    }
+    if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
+      log('ICE 连接断开', 'warn');
+    }
+  };
+
+  pc.onconnectionstatechange = () => {
+    log('连接状态: ' + pc.connectionState);
+  };
+
+  // Add local tracks
+  if (localStream) {
+    localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+  }
+
+  return pc;
+}
+
+// ─── Signaling ──────────────────────────────────────
+async function signalingLoop(code, isOfferer) {
+  peerId = isOfferer ? 'A' : 'B';
+  const wsUrl = `${WS}/ws3/rtc/${code}`;
+  log(`信令: ${wsUrl} 以 ${peerId} 身份连接`, 'info');
+
+  ws = new WebSocket(wsUrl);
+
+  ws.onopen = async () => {
+    log('WS 已连接', 'ok');
+    ws.send(JSON.stringify({ type: 'join', from: peerId }));
+    log(isOfferer ? '等待对方加入...' : '等待信令...', 'info');
+  };
+
+  ws.onmessage = async e => {
+    const msg = JSON.parse(e.data);
+    log(`信令 ← ${msg.type}`, 'info');
+
+    if (msg.type === 'offer') {
+      if (!pc) createPC();
+      await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: msg.sdp }));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      ws.send(JSON.stringify({ type: 'answer', from: peerId, sdp: pc.localDescription.sdp }));
+      log('已发送 Answer', 'ok');
+    }
+
+    if (msg.type === 'answer') {
+      await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp: msg.sdp }));
+      log('已设置远端描述', 'ok');
+    }
+
+    if (msg.type === 'candidate') {
+      if (pc) {
+        await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+      }
+    }
+
+    if (msg.type === 'peer_joined') {
+      log(`对方已加入房间`, 'ok');
+      if (isOfferer) {
+        // Offerer 等到对方加入后再发 Offer
+        setTimeout(async () => {
+          await startCall();
+        }, 300);
+      } else {
+        showLoading('等待 Offer...');
+      }
+    }
+
+    if (msg.type === 'peer_left') {
+      log('对方已离开', 'warn');
+      if (pc) pc.close();
+      pc = null;
+      $('remote-video').srcObject = null;
+      setStatus('等待对方...');
+    }
+
+    if (msg.type === 'error') {
+      log('信令错误: ' + msg.reason, 'error');
+    }
+  };
+
+  ws.onclose = e => {
+    log(`WS 关闭 (code=${e.code})`, 'warn');
+    setStatus('已断开');
+    $('btn-hangup').style.display = 'none';
+    $('share-hint').style.display = 'none';
+  };
+
+  ws.onerror = e => {
+    log('WS 错误', 'error');
+  };
+}
+
+async function startCall() {
+  showLoading('建立连接...');
+  createPC();
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  ws.send(JSON.stringify({ type: 'offer', from: peerId, sdp: pc.localDescription.sdp }));
+  log('已发送 Offer', 'ok');
+}
+
+// ─── Actions ────────────────────────────────────────
+async function createRoom() {
+  try {
+    showLoading('创建房间...');
+    const resp = await fetch(`${API}/api/rtc/v1/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const env = await resp.json();
+    const data = env.data || env;
+    roomCode = data.code;
+    log(`房间已创建: ${roomCode}`, 'ok');
+
+    // Show share hint
+    $('room-code-display').textContent = roomCode;
+    $('share-hint').style.display = 'block';
+
+    // Get media
+    await getMedia();
+
+    // Start signaling
+    await signalingLoop(roomCode, true);
+    $('btn-hangup').style.display = 'inline-block';
+    setStatus(`房间: ${roomCode} · 等待对方...`);
+    $('room-code').value = roomCode;
+    hideLoading();
+  } catch (e) {
+    log('创建房间失败: ' + e.message, 'error');
+    hideLoading();
+  }
+}
+
+async function joinRoom() {
+  let code = $('room-code').value.trim().toUpperCase();
+  if (!code) { log('请输入房间号', 'warn'); return; }
+  roomCode = code;
+
+  try {
+    showLoading('加入房间...');
+    log(`加入房间: ${roomCode}`, 'info');
+
+    await getMedia();
+    await signalingLoop(roomCode, false);
+    $('btn-hangup').style.display = 'inline-block';
+    setStatus(`房间: ${roomCode} · 等待信号...`);
+    hideLoading();
+  } catch (e) {
+    log('加入房间失败: ' + e.message, 'error');
+    hideLoading();
+  }
+}
+
+function hangup() {
+  if (pc) { pc.close(); pc = null; }
+  if (ws) { ws.close(); ws = null; }
+  $('remote-video').srcObject = null;
+  $('btn-hangup').style.display = 'none';
+  $('share-hint').style.display = 'none';
+  setStatus('已挂断');
+  log('已挂断', 'warn');
+}
+
+function copyCode() {
+  navigator.clipboard.writeText(roomCode).then(() => {
+    const el = $('room-code-display');
+    const orig = el.textContent;
+    el.textContent = '✅ 已复制!';
+    setTimeout(() => el.textContent = orig, 1500);
+  });
+}
+
+// Enter key to join
+$('room-code').addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    if ($('room-code').value.trim()) joinRoom();
+    else createRoom();
+  }
+});
+
+log('RTC Call MVP 就绪 — 创建或加入房间', 'info');
+</script>
+</body>
+</html>

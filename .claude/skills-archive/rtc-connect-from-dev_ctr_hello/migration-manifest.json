@@ -1,0 +1,63 @@
+{
+  "source_repo": "github.com/zhlx2005/dev_ctr_hello",
+  "source_commit": "b1fad36714292082036a6cc79b3f79352ab63eca",
+  "source_root": ".claude/skills/rtc-connect",
+  "archive_root": null,
+  "inventory_file": ".claude/skills-archive/rtc-connect-from-dev_ctr_hello/inventory-before-move.json",
+  "active_skill_root": ".claude/skills/rtc-connect",
+  "source_snapshot_file_count": 5,
+  "source_files": [
+    {
+      "source": "SKILL.md",
+      "destination": "SKILL.md",
+      "status": "MIGRATED_VERBATIM",
+      "source_size": 8501,
+      "source_sha256": "132a879dada650f687f16637dd8196673195114ec2a549c326cd8f96fcded226",
+      "destination_size": 8501,
+      "destination_sha256": "132a879dada650f687f16637dd8196673195114ec2a549c326cd8f96fcded226"
+    },
+    {
+      "source": "references/architecture.md",
+      "destination": "references/architecture.md",
+      "status": "MIGRATED_VERBATIM",
+      "source_size": 4821,
+      "source_sha256": "522971818e758b60b33e7b09b37a57a1c75b412f62d7690bdec8b7a963587794",
+      "destination_size": 4821,
+      "destination_sha256": "522971818e758b60b33e7b09b37a57a1c75b412f62d7690bdec8b7a963587794"
+    },
+    {
+      "source": "references/deployment.md",
+      "destination": "references/deployment.md",
+      "status": "MIGRATED_VERBATIM",
+      "source_size": 6903,
+      "source_sha256": "ade0d9de06a5b2ff11b6c08f34d0be665e747840927092a967ad70c130cf0581",
+      "destination_size": 6903,
+      "destination_sha256": "ade0d9de06a5b2ff11b6c08f34d0be665e747840927092a967ad70c130cf0581"
+    },
+    {
+      "source": "references/python-client.md",
+      "destination": "references/python-client.md",
+      "status": "MIGRATED_VERBATIM",
+      "source_size": 8043,
+      "source_sha256": "0dd775f36d79f908cee9d345e8733fa284b894e4e0a28f8b5aa5ffdbf719343f",
+      "destination_size": 8043,
+      "destination_sha256": "0dd775f36d79f908cee9d345e8733fa284b894e4e0a28f8b5aa5ffdbf719343f"
+    },
+    {
+      "source": "references/rtc-call.html",
+      "destination": "references/rtc-call.html",
+      "status": "MIGRATED_VERBATIM",
+      "source_size": 14324,
+      "source_sha256": "1c9c2d0b62b05e3cdf0dc89fdb4d48c873fda9ad9cfc03000f186d02c319bc76",
+      "destination_size": 14324,
+      "destination_sha256": "1c9c2d0b62b05e3cdf0dc89fdb4d48c873fda9ad9cfc03000f186d02c319bc76"
+    }
+  ],
+  "notes": [
+    "Inbound move: the rtc-connect skill was copied byte-for-byte (SHA-256 identical per file) from dev_ctr_hello into this repo's active skills root; no content was rewritten.",
+    "Unlike pre-fr-engineer-flowot there is no archive snapshot under this folder: the skill never existed in fr-bg, so nothing here became inactive. The source snapshot stays in dev_ctr_hello's Git history at the source_commit above.",
+    "The text still describes dev_ctr_hello's GoFrame rtc/v1 signaling module and its paths (api/rtc/v1, internal/rtc/v1, internal/controller/rtc/v1, internal/cmd/cmd.go, .tool/rtc-verifier, .tool/coturn-config, docs/superpowers/...), which do not exist in fr-bg.",
+    "SKILL.md links to .claude/skills/goframe-v2/... and .claude/skills/relay-v3-server/SKILL.md, which are dev_ctr_hello skills and are not present in fr-bg.",
+    "SKILL.md, references/architecture.md and references/rtc-call.html carry the static v1 TURN credential (username webrtc) for 47.110.80.47:3478; it was moved as-is and is unchanged."
+  ]
+}

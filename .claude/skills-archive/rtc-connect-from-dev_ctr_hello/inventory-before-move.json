@@ -1,0 +1,32 @@
+{
+  "source": "dev_ctr_hello@b1fad36714292082036a6cc79b3f79352ab63eca : .claude/skills/rtc-connect (exact pre-move snapshot)",
+  "file_count": 5,
+  "total_bytes": 42592,
+  "files": [
+    {
+      "path": "SKILL.md",
+      "size": 8501,
+      "sha256": "132a879dada650f687f16637dd8196673195114ec2a549c326cd8f96fcded226"
+    },
+    {
+      "path": "references/architecture.md",
+      "size": 4821,
+      "sha256": "522971818e758b60b33e7b09b37a57a1c75b412f62d7690bdec8b7a963587794"
+    },
+    {
+      "path": "references/deployment.md",
+      "size": 6903,
+      "sha256": "ade0d9de06a5b2ff11b6c08f34d0be665e747840927092a967ad70c130cf0581"
+    },
+    {
+      "path": "references/python-client.md",
+      "size": 8043,
+      "sha256": "0dd775f36d79f908cee9d345e8733fa284b894e4e0a28f8b5aa5ffdbf719343f"
+    },
+    {
+      "path": "references/rtc-call.html",
+      "size": 14324,
+      "sha256": "1c9c2d0b62b05e3cdf0dc89fdb4d48c873fda9ad9cfc03000f186d02c319bc76"
+    }
+  ]
+}
