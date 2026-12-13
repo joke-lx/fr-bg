@@ -1,8 +1,9 @@
 /// API 配置：baseUrl、超时、重试策略等。
 ///
-/// `production()` 供 APK 更新元数据探测使用，指向大豆子分发服务器
-/// （43.143.58.89，Caddy file_server）；goframe 业务后端走独立配置，
-/// 两者互不影响。
+/// `production()` 是 fr 业务后端的生产地址，供 goframe 端点（kv / ai /
+/// file 等）及 receipt / novel 等模块使用。
+/// 注意：APK 自动更新已改为直连 GitHub Releases（见
+/// `ApiService.getApkUpdateTarget`），不再经过本配置。
 class ApiConfig {
   final String baseUrl;
   final Duration timeout;
@@ -14,7 +15,7 @@ class ApiConfig {
     this.maxRetries = 3,
   });
 
-  /// 预置生产环境：大豆子 APK 分发服务器。
+  /// 预置生产环境：fr 业务后端。
   factory ApiConfig.production() => const ApiConfig(
         baseUrl: 'https://43.143.58.89',
       );

@@ -11,7 +11,6 @@ import '../goframe/kv/kv_endpoint.dart';
 import '../goframe/group/group_endpoint.dart';
 import '../goframe/file/file_endpoint.dart';
 import '../goframe/download/download_controller.dart';
-import '../goframe/download/apk_endpoint.dart';
 import '../goframe/article/article_endpoint.dart';
 import '../goframe/ai/ai_endpoint.dart';
 import '../goframe/room/room_endpoint.dart';
@@ -78,10 +77,6 @@ final articleEndpointProvider = Provider<ArticleEndpoint>((ref) {
 
 final aiEndpointProvider = Provider<AiEndpoint>((ref) {
   return AiEndpoint(ref.watch(apiClientProvider));
-});
-
-final apkDownloadEndpointProvider = Provider<ApkDownloadEndpoint>((ref) {
-  return ApkDownloadEndpoint(ref.watch(apiConfigProvider));
 });
 
 final downloadControllerProvider = Provider<DownloadController>((_) => DownloadController());

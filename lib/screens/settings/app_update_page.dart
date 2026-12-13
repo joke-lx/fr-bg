@@ -154,7 +154,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
     if (s.apkUpdateTime != null &&
         s.apkUpdateTime!.isNotEmpty &&
         s.apkUpdateTime != s.lastSeenUploadTime) {
-      return (text: '服务器发现新版本', icon: Icons.new_releases_outlined);
+      return (text: '发现新版本', icon: Icons.new_releases_outlined);
     }
     if (s.lastSeenUploadTime != null && s.lastSeenUploadTime!.isNotEmpty) {
       return (text: '已是最新版本', icon: Icons.verified_outlined);
@@ -256,7 +256,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
               onChanged: s.isDownloading || s.isPaused ? null : _toggleAuto,
             ),
             const Divider(height: 20),
-            _buildInfoRow(cs, '服务器最新版本', _fmtTime(s.apkUpdateTime)),
+            _buildInfoRow(cs, '最新发布版本', _fmtTime(s.apkUpdateTime)),
             const SizedBox(height: 6),
             _buildInfoRow(
               cs,
@@ -436,13 +436,15 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
             ),
             const SizedBox(height: 6),
             Text(
-              '启动与回前台自动检查分发服务器；发现新版本后带断点续传下载，'
-              '完成时在主屏弹出安装提示。安装包由系统安装器确认，卸载/覆盖不会丢失本地数据。',
+              '更新包由 GitHub Actions 在推送 v* 标签时自动构建，发布到 '
+              'GitHub Releases 附件；本页检查与下载直接读取最新 Release，'
+              '带断点续传，完成时在主屏弹出安装提示。安装包由系统安装器确认，'
+              '卸载/覆盖不会丢失本地数据。',
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
             const SizedBox(height: 10),
             SelectableText(
-              'https://43.143.58.89/files/by-key/dadouzi_latest_apk',
+              'https://github.com/joke-lx/fr-bg/releases',
               style: TextStyle(
                 fontSize: 11,
                 color: cs.primary,

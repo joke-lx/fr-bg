@@ -27,6 +27,8 @@ import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import 'apk_update/apk_update_source.dart';
+
 // ═══════════════════════════════════════════════════════
 // 主 isolate 端 — 后台服务控制器
 // ═══════════════════════════════════════════════════════
@@ -210,9 +212,20 @@ void apkDownloadServiceHandler(ServiceInstance service) {
         service.invoke('ready');
       case 'start':
         ctrl.reset();
+        // 下载地址由主 isolate 先经 getApkUpdateTarget() 解析好再随指令
+        // 传入（GitHub Release 资产地址随 tag 变化，后台 isolate 不能写死）。
+        final url = event?['url'] as String?;
+        if (url == null || url.isEmpty) {
+          service.invoke('data', {
+            'type': 'error',
+            'message': '缺少下载地址（start 指令未携带 url）',
+          });
+          _stopSelfSoon(service);
+          return;
+        }
         // 先 ack，让主 isolate 确认指令已落地（避免「服务在跑但没开始下」）
         service.invoke('data', {'type': 'started'});
-        await _runDownload(service, ctrl);
+        await _runDownload(service, ctrl, url);
       case 'pause':
         ctrl.pause();
         await service.setForegroundNotificationInfo(
@@ -239,14 +252,12 @@ void apkDownloadServiceHandler(ServiceInstance service) {
 Future<void> _runDownload(
   AndroidServiceInstance service,
   _BgController ctrl,
+  String url,
 ) async {
-  const fileKey = 'dadouzi_latest_apk';
-  const url = 'https://43.143.58.89/files/by-key/$fileKey';
-
   try {
     final dir = await getApplicationDocumentsDirectory();
-    final tempFile = File('${dir.path}/download_$fileKey.tmp');
-    final outputFile = File('${dir.path}/$fileKey.apk');
+    final tempFile = File('${dir.path}/$kApkTempFileName');
+    final outputFile = File('${dir.path}/$kApkOutputFileName');
 
     // 续传: 检查已下载的临时文件
     int existingLength = 0;
@@ -258,7 +269,20 @@ Future<void> _runDownload(
       if (existingLength > 0) {
         request.headers['Range'] = 'bytes=$existingLength-';
       }
-      final streamedResponse = await client.send(request);
+      var streamedResponse = await client.send(request);
+
+      // 对端忽略 Range 回 200（GitHub 资产 302 到 CDN，若重定向链路丢掉
+      // Range 头就是这种表现）：续传前提不成立，丢弃旧 temp 从头下，
+      // 否则旧字节 + 完整响应拼出损坏 APK。
+      if (streamedResponse.statusCode == 200 && existingLength > 0) {
+        await streamedResponse.stream.drain();
+        if (await tempFile.exists()) await tempFile.delete();
+        existingLength = 0;
+        streamedResponse = await client.send(
+          http.Request('GET', Uri.parse(url)),
+        );
+      }
+
       if (streamedResponse.statusCode != 200 &&
           streamedResponse.statusCode != 206) {
         service.invoke('data', {

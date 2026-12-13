@@ -170,6 +170,11 @@ class ApkDownloadManager {
   /// 的 apkUpdateTime 比较，若不同则触发自动下载。
   static const _kLastSeenUploadTimeKey = 'apk_last_seen_upload_time';
 
+  /// 当前下载 temp 对应的远端地址（GitHub Release 资产 URL，随 tag 变化）。
+  /// startDownload 时比对：地址变了（新 Release）就丢弃旧 temp 重下，
+  /// 防止跨版本 Range 续传拼出损坏 APK。
+  static const _kTempDownloadUrlKey = 'apk_temp_download_url';
+
   /// 是否使用 Android Foreground Service 后台下载
   bool _useBgMode() => Platform.isAndroid;
 
@@ -428,7 +433,7 @@ class ApkDownloadManager {
         _emitSystemEvent(
           eventType: 'auto_apk_download_started',
           title: '检测到新版本，启动自动下载',
-          detail: '服务器上传时间：${_formatLocalTime(updateTime)}',
+          detail: '版本发布时间：${_formatLocalTime(updateTime)}',
         );
         // 跨版本暂停 temp：Range 续传会拼出损坏 APK，先清掉再下。
         // 同版本（previousServerUtc == updateTime）保留 temp 续传。
@@ -469,13 +474,13 @@ class ApkDownloadManager {
     } else {
       state.value = state.value.copyWith(
         isCheckingUpdate: false,
-        statusMessage: '未找到APK或服务器错误',
+        statusMessage: '未能获取最新版本信息（GitHub Releases）',
       );
       if (!silent && state.value.autoDownloadOnUpdate) {
         _emitSystemEvent(
           eventType: 'auto_apk_download_failed',
           title: '检查更新失败',
-          detail: '服务器未返回 APK 元数据',
+          detail: '未能获取 GitHub Releases 最新发布信息',
         );
       }
     }
@@ -537,7 +542,7 @@ class ApkDownloadManager {
       emitSystemMessage(
         eventType: 'auto_apk_check_started',
         title: '已开启自动下载',
-        detail: '正在检查服务器是否有新版本…',
+        detail: '正在检查是否有新版本…',
       );
       unawaited(checkUpdate());
     }
@@ -563,19 +568,30 @@ class ApkDownloadManager {
   }
 
   /// 开始/继续下载 APK
+  /// - 先解析最新 Release 的下载地址（GitHub Releases，CI 自动发布）
   /// - Android: 通过 Foreground Service 后台下载，App 关闭后继续
   /// - 其他平台：Flutter 原生下载
-  /// - 若存在临时文件，自动通过 HTTP Range 续传
+  /// - 若存在临时文件且地址未变，自动通过 HTTP Range 续传
   Future<void> startDownload() async {
+    if (state.value.isDownloading) return;
+
+    // 解析下载目标（GitHub Release 资产地址随 tag 变化，每次现取）。
+    final target = await ApiService.getApkUpdateTarget();
+    if (target == null || target.downloadUrl.isEmpty) {
+      state.value = state.value.copyWith(
+        statusMessage: '获取最新版本信息失败，请稍后重试',
+      );
+      return;
+    }
+    await _ensureTempMatchesTarget(target.downloadUrl);
+
     // Android → 使用 Foreground Service 后台下载
     if (_useBgMode()) {
-      await _startBgDownload();
+      await _startBgDownload(target.downloadUrl);
       return;
     }
 
     // 其他平台 → 使用现有 Flutter 原生下载
-    if (state.value.isDownloading) return;
-
     final wasPaused = state.value.isPaused;
     state.value = state.value.copyWith(
       isDownloading: true,
@@ -588,6 +604,7 @@ class ApkDownloadManager {
 
     try {
       final filePath = await ApiService.downloadApkToLocal(
+        downloadUrl: target.downloadUrl,
         onProgress: (received, total) {
           if (controller.shouldStop) return;
           final progress = total > 0 ? received / total : 0.0;
@@ -684,8 +701,31 @@ class ApkDownloadManager {
     }
   }
 
+  /// 跨版本 temp 守卫：temp 是按字节续传的载体，换源（新 Release 地址）
+  /// 后继续 Range 续传会拼出损坏 APK —— 地址对不上就清掉重下。
+  /// 地址一致（含暂停续传场景）时保留 temp。
+  Future<void> _ensureTempMatchesTarget(String url) async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedUrl = prefs.getString(_kTempDownloadUrlKey);
+    final tempInfo = await ApiService.getApkTempFileInfo();
+    if (tempInfo != null && savedUrl != url) {
+      await ApiService.clearApkTempFile();
+      await prefs.remove(_kApkPausedTotalKey);
+      if (state.value.isPaused) {
+        state.value = state.value.copyWith(
+          isPaused: false,
+          progress: 0.0,
+          receivedBytes: 0,
+          totalBytes: 0,
+        );
+      }
+    }
+    // 无论是否清理，都把本次目标地址记下来，供下次比对。
+    await prefs.setString(_kTempDownloadUrlKey, url);
+  }
+
   /// Android Foreground Service 后台下载入口
-  Future<void> _startBgDownload() async {
+  Future<void> _startBgDownload(String downloadUrl) async {
     if (state.value.isDownloading) return;
 
     final wasPaused = state.value.isPaused;
@@ -703,7 +743,7 @@ class ApkDownloadManager {
 
     try {
       await _bgService.startService();
-      _bgService.sendCommand('start');
+      _bgService.sendCommand('start', data: {'url': downloadUrl});
       // 兜底：握手成功但 start 指令仍丢 / isolate 异常时，清掉卡死的下载态
       _bgStartWatchdog = Timer(_kBgStartAckTimeout, () {
         if (generation != _bgStartGeneration) return;

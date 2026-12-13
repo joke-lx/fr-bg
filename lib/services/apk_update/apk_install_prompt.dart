@@ -16,7 +16,8 @@ const kApkInstallPromptedPrefKey = 'apk_install_prompted_key';
 
 /// 一次下载的唯一标识。
 ///
-/// 下载目标是固定路径（`<documents>/dadouzi_latest_apk.apk`，新版本覆盖写），
+/// 下载目标是固定路径（`<documents>/dadouzi-update.apk`，见
+/// apk_update_source.dart；新版本覆盖写），
 /// 所以同路径不同版本靠**文件大小**区分——APK 每版体积几乎必然变化。
 /// 这个 key 记录「该文件已提示过安装」，避免每次冷启动 / 回前台重复弹窗。
 String apkInstallPromptKey({required String path, required int size}) =>

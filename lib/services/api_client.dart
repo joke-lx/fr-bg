@@ -2,8 +2,8 @@
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
-import '../api/api_config.dart';
-import '../api/goframe/download/apk_endpoint.dart';
+import '../api/github/github.dart';
+import 'apk_update/apk_update_source.dart';
 
 // API 响应包装类
 class ApiResponse<T> {
@@ -23,6 +23,23 @@ class ApiResponse<T> {
       data: json['data'] != null ? fromJsonT(json['data']) : null,
     );
   }
+}
+
+/// 最新 Release 的 APK 下载目标（GitHub Releases，CI 自动发布）。
+class ApkUpdateTarget {
+  final String tagName;
+  final String downloadUrl;
+  final int size;
+
+  /// Release 发布时间（UTC ISO 串），作为版本信号与 lastSeen 机制比较。
+  final String publishedAtUtc;
+
+  const ApkUpdateTarget({
+    required this.tagName,
+    required this.downloadUrl,
+    required this.size,
+    required this.publishedAtUtc,
+  });
 }
 
 // 下载控制器，用于支持取消/暂停/中断下载
@@ -52,38 +69,57 @@ class DownloadController {
 
 // 创建配置好basePath的API客户端
 class ApiService {
-  // 大豆子 APK 更新分发服务器（43.143.58.89，Caddy file_server）。
-  // 注意：这里只承载 APK 更新流量；AI 聊天等后端流量走 lib/api（goframe 47.110.80.47），
-  // 两套 baseUrl 独立，改一处不影响另一处。
+  // 历史分发服务器地址：APK 更新已切到 GitHub Releases（见 getApkUpdateTarget），
+  // 但 AI 聊天（ai_chat / agent_chat provider）仍以它为后端 base，保留不动。
   static const String baseUrl = 'https://43.143.58.89';
 
-  // 获取APK元数据（用于检查更新）— 委托 lib/api 规范层（ApkDownloadEndpoint）
-  static Future<({int? size, String? uploadTime})?> getApkMetadata() async {
-    final meta = await ApkDownloadEndpoint(ApiConfig.production()).metadata();
-    if (meta == null) return null;
-    // 必须保留原始时区：toUtc() 后输出 "...Z"，substring(0,10) 拿到的是统一 UTC 日期，
-    // 避免设备时区非 +08:00 时早 8 小时。如果只想要本地时区日期，
-    // 把 toUtc() 换成 toLocal()。
-    return (
-      size: meta.size,
-      uploadTime: meta.uploadTime?.toUtc().toIso8601String(),
-    );
-  }
+  // 大豆子 APK 更新源 = GitHub Releases（CI 推 v* tag 自动构建并挂附件，
+  // 见 .github/workflows/build-apk.yml），仓库坐标见 GithubConfig；
+  // APK 更新链路不再写死任何服务器地址，下载地址每次现取。
 
-  // 下载APK（通过key）
-  static Future<http.Response?> downloadApk() async {
+  /// 最新 Release 的 APK 下载目标（检查更新与下载共用）。
+  ///
+  /// 任何失败（无 Release、无 APK 资产、网络/限流异常）都返回 null，
+  /// 调用方按「检查不到新版本」降级 —— 与旧文件服务器元数据探测的
+  /// null 契约一致，上层 ApkDownloadManager 无需感知来源差异。
+  static Future<ApkUpdateTarget?> getApkUpdateTarget() async {
+    final endpoint = GithubReleasesEndpoint();
     try {
-      final uri = Uri.parse('$baseUrl/files/by-key/dadouzi_latest_apk');
-      return await http.get(uri);
-    } catch (e) {
+      final release = await endpoint.latest(
+        owner: GithubConfig.releaseOwner,
+        repo: GithubConfig.releaseRepo,
+      );
+      if (release == null) return null;
+      final asset = pickApkAsset(release);
+      if (asset == null) return null;
+      return ApkUpdateTarget(
+        tagName: release.tagName,
+        downloadUrl: asset.browserDownloadUrl,
+        size: asset.size,
+        publishedAtUtc: release.publishedAt?.toUtc().toIso8601String() ?? '',
+      );
+    } catch (_) {
       return null;
+    } finally {
+      endpoint.dispose();
     }
   }
 
+  // 获取APK元数据（用于检查更新）— 最新 Release 的发布时间即版本信号
+  static Future<({int? size, String? uploadTime})?> getApkMetadata() async {
+    final target = await getApkUpdateTarget();
+    if (target == null) return null;
+    // uploadTime 保持 UTC ISO 串（"...Z"），与旧文件服务器 Last-Modified
+    // 的持久化格式一致：substring(0,10) 拿统一 UTC 日期，时区转换交给上层。
+    return (size: target.size, uploadTime: target.publishedAtUtc);
+  }
+
   // 下载APK到本地（真正的流式下载，边收边写）
-  // 返回下载后的文件路径，失败返回null
+  // [downloadUrl] 由调用方经 getApkUpdateTarget() 解析（GitHub Release 资产
+  // 地址随 tag 变化，不能再写死）。返回下载后的文件路径，失败返回null
   // 注意：仅在 Android/iOS 平台可用，Web 平台返回 null
   static Future<String?> downloadApkToLocal({
+    required String downloadUrl,
     void Function(int received, int total)? onProgress,
     DownloadController? controller,
   }) async {
@@ -92,13 +128,10 @@ class ApiService {
       return null;
     }
 
-    const fileKey = 'dadouzi_latest_apk';
-    final url = '$baseUrl/files/by-key/$fileKey';
-
     try {
       final dir = await getApplicationDocumentsDirectory();
-      final tempFile = File('${dir.path}/download_$fileKey.tmp');
-      final outputFile = File('${dir.path}/$fileKey.apk');
+      final tempFile = File('${dir.path}/$kApkTempFileName');
+      final outputFile = File('${dir.path}/$kApkOutputFileName');
 
       // 断点续传：检查已下载部分
       int existingLength = 0;
@@ -110,12 +143,24 @@ class ApiService {
 
       try {
         // 使用 StreamedResponse 实现真正的流式下载
-        final request = http.Request('GET', Uri.parse(url));
+        final request = http.Request('GET', Uri.parse(downloadUrl));
         if (existingLength > 0) {
           request.headers['Range'] = 'bytes=$existingLength-';
         }
 
-        final streamedResponse = await client.send(request);
+        var streamedResponse = await client.send(request);
+
+        // 对端忽略 Range 回 200（GitHub 资产会 302 到 CDN，若哪天重定向
+        // 链路丢掉 Range 头就是这种表现）：续传前提不成立，丢弃旧 temp
+        // 从头下。带着 temp 追加 200 的完整响应会拼出损坏 APK。
+        if (streamedResponse.statusCode == 200 && existingLength > 0) {
+          await streamedResponse.stream.drain();
+          if (await tempFile.exists()) await tempFile.delete();
+          existingLength = 0;
+          streamedResponse = await client.send(
+            http.Request('GET', Uri.parse(downloadUrl)),
+          );
+        }
 
         if (streamedResponse.statusCode != 200 &&
             streamedResponse.statusCode != 206) {
@@ -199,32 +244,13 @@ class ApiService {
     }
   }
 
-  // 获取APK下载文件路径（如果已下载）
-  // 注意：仅在 Android/iOS 平台可用
-  static Future<String?> getDownloadedApkPath() async {
-    // Web 平台不支持文件操作
-    if (!Platform.isAndroid && !Platform.isIOS) {
-      return null;
-    }
-    try {
-      final dir = await getApplicationDocumentsDirectory();
-      final file = File('${dir.path}/dadouzi_latest_apk.apk');
-      if (await file.exists()) {
-        return file.path;
-      }
-      return null;
-    } catch (e) {
-      return null;
-    }
-  }
-
   // 获取下载临时文件（用于检测是否存在可续传的暂停下载）
   // 返回 null 表示没有未完成的下载；返回路径和已下载字节数
   static Future<({String path, int size})?> getApkTempFileInfo() async {
     if (!Platform.isAndroid && !Platform.isIOS) return null;
     try {
       final dir = await getApplicationDocumentsDirectory();
-      final tempFile = File('${dir.path}/download_dadouzi_latest_apk.tmp');
+      final tempFile = File('${dir.path}/$kApkTempFileName');
       if (await tempFile.exists()) {
         return (path: tempFile.path, size: await tempFile.length());
       }
@@ -239,7 +265,7 @@ class ApiService {
     if (!Platform.isAndroid && !Platform.isIOS) return;
     try {
       final dir = await getApplicationDocumentsDirectory();
-      final tempFile = File('${dir.path}/download_dadouzi_latest_apk.tmp');
+      final tempFile = File('${dir.path}/$kApkTempFileName');
       if (await tempFile.exists()) {
         await tempFile.delete();
       }

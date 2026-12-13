@@ -1,4 +1,4 @@
-/// GitHub REST API — Actions、Issues。
+/// GitHub REST API — Actions、Issues、Releases。
 ///
 /// 使用方式：
 /// ```dart
@@ -11,3 +11,4 @@ export 'github_config.dart';
 export 'github_exception.dart';
 export 'actions/actions.dart';
 export 'issues/issues.dart';
+export 'releases/releases.dart';
