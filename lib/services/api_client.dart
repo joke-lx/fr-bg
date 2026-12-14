@@ -69,8 +69,10 @@ class DownloadController {
 
 // 创建配置好basePath的API客户端
 class ApiService {
-  // 历史分发服务器地址：APK 更新已切到 GitHub Releases（见 getApkUpdateTarget），
-  // 但 AI 聊天（ai_chat / agent_chat provider）仍以它为后端 base，保留不动。
+  // 43.143.58.89 是活的服务器：Caddy 静态 APK 分发通道（服务 ≤v1.0.2
+  // 存量安装，无上传 API，发版需手动刷新）+ 业务后端 base（AI 聊天等
+  // 仍以它为 baseUrl）；APK 更新链路（当前版本）已切到 GitHub Releases
+  // （见 getApkUpdateTarget），不再走它。
   static const String baseUrl = 'https://43.143.58.89';
 
   // 大豆子 APK 更新源 = GitHub Releases（CI 推 v* tag 自动构建并挂附件，
