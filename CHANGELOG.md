@@ -7,6 +7,13 @@
 
 ---
 
+## 2026-12-14
+
+### note（apk，43xxx 静态分发通道刷新到 v1.0.4 —— 处理第 5 轮反馈）
+
+- **note** 文件服务器（43.143.58.89）上的静态 APK 已手动替换为 v1.0.4 的 CI 产物（GitHub Release 资产 `app-arm64-v8a-release.apk`，51,356,882 字节，sha256 `f81e3418…8993a`，公网直链实测哈希一致；旧 v1.0.2 包备份在服务器 `~/dadouzi-apk-backup/`）。到此服务器版本与 GitHub Release 同步，视频通话、apk 自动更新两个 lab 齐备。
+- **note** 该通道（`/files/by-key/<key>` 稳定直链 + `/dadouzi/` 目录浏览）只服务 ≤v1.0.2 的存量安装：它们探测这个文件的 Content-Length / Last-Modified 判断更新，但应用内无安装入口，升级实际靠浏览器直链重装；≥v1.0.3 走 GitHub Releases 自动更新，不经此通道。服务器上 `/api/*` 是 Caddy 空壳（goframe 后端在 47.110.80.47:8988），API 上传不可用——后续发版如需照顾存量安装，仍需手动替换该文件（拉 Release 资产 → 备份 → 原子 mv）。
+
 ## 2026-12-13
 
 ### feat（apk，补全自动更新闭环）
