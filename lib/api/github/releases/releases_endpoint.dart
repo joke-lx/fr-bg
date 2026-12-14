@@ -9,9 +9,9 @@ import 'releases_models.dart';
 ///
 /// 为什么是 Releases：CI（build-apk.yml）推 v* tag 时自动构建 APK 并挂到
 /// Release 附件（资产名 app-arm64-v8a-release.apk），发布后没有任何手动
-/// 上传环节。静态分发通道（43.143.58.89，Caddy）是活的服务器，仍在服务
-/// ≤v1.0.2 存量安装 + 浏览器直装，但无上传 API，发版需手动刷新静态包
-/// （步骤见 CHANGELOG）；GitHub Releases 让当前版本的更新链路全自动闭环。
+/// 上传环节。静态分发通道（43.143.58.89，Caddy）仍在服务 ≤v1.0.2 存量
+/// 安装 + 浏览器直装，CI 会在同一次构建末尾自动刷新该静态包（临时名上传
+/// → 备份 → 原子替换，见 build-apk.yml「Refresh 43.143.58.89 …」步骤）。
 ///
 /// 公开仓库匿名可读（本机已验证 `/releases/latest` 无 token 返回 200），
 /// 匿名限额 60 次/小时/IP；自动检查 15 分钟节流 + 手动检查，额度足够。

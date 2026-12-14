@@ -9,6 +9,10 @@
 
 ## 2026-12-14
 
+### note（ci，43xxx 静态分发通道接入 CI 自动刷新 —— 处理第 9 轮反馈）
+
+- **note** `build-apk.yml` 末段新增「Refresh 43.143.58.89 static APK channel」步骤（仅 `v*` tag）：把本次 CI 构建的 `app-arm64-v8a-release.apk` 经 SSH 上传到服务器 `/srv/dadouzi/` 临时名，备份旧包到 `~/dadouzi-apk-backup/` 后原子替换，最后拉公网直链核对 Content-Length 与产物一致。推 tag 发版时 GitHub Release 与静态直链两条通道同步更新，不再需要手动刷新（2026-12-14 早前「仍需手动替换」的约定就此作废）。部署参数走 GitHub Secrets `DADOUZI_DEPLOY_SSH_KEY` + `DADOUZI_APK_REMOTE_PATH`（key 不入库），已配置；本机已按同一脚本对临时路径实测演练通过。
+
 ### note（apk，43xxx 静态分发通道刷新到 v1.0.4 —— 处理第 5 轮反馈）
 
 - **note** 文件服务器（43.143.58.89）上的静态 APK 已手动替换为 v1.0.4 的 CI 产物（GitHub Release 资产 `app-arm64-v8a-release.apk`，51,356,882 字节，sha256 `f81e3418…8993a`，公网直链实测哈希一致；旧 v1.0.2 包备份在服务器 `~/dadouzi-apk-backup/`）。到此服务器版本与 GitHub Release 同步，视频通话、apk 自动更新两个 lab 齐备。

@@ -76,9 +76,9 @@ flutter build web --release
 
 | Workflow | 触发 | 说明 |
 | -------- | ---- | ---- |
-| `build-apk.yml` | push / PR 到 master、`v*` tag | Flutter 3.41.4 + Java 17，`--split-per-abi` arm64 单架构 + obfuscate，`v*` tag 自动发 GitHub Release 挂 APK |
+| `build-apk.yml` | push / PR 到 master、`v*` tag | Flutter 3.41.4 + Java 17，`--split-per-abi` arm64 单架构 + obfuscate，`v*` tag 自动发 GitHub Release 挂 APK，并自动刷新 43.143.58.89 静态分发直链（临时名上传 → 备份 → 原子替换 → 直链核验） |
 
-签名密钥通过 `KEYSTORE_BASE64` secret 注入（见 `.github/KEYSTORE_SETUP.md`）。
+签名密钥通过 `KEYSTORE_BASE64` secret 注入（见 `.github/KEYSTORE_SETUP.md`）；静态通道部署参数走 `DADOUZI_DEPLOY_SSH_KEY`（部署私钥）+ `DADOUZI_APK_REMOTE_PATH`（服务器上目标路径，key 不入库）两个 secret。
 
 ### 工作流程约定
 
