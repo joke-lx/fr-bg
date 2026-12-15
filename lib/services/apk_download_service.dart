@@ -213,7 +213,8 @@ void apkDownloadServiceHandler(ServiceInstance service) {
       case 'start':
         ctrl.reset();
         // 下载地址由主 isolate 先经 getApkUpdateTarget() 解析好再随指令
-        // 传入（GitHub Release 资产地址随 tag 变化，后台 isolate 不能写死）。
+        // 传入（服务器直链固定，兜底 GitHub 资产地址随 tag 变化——后台
+        // isolate 不能写死）。
         final url = event?['url'] as String?;
         if (url == null || url.isEmpty) {
           service.invoke('data', {
@@ -271,8 +272,8 @@ Future<void> _runDownload(
       }
       var streamedResponse = await client.send(request);
 
-      // 对端忽略 Range 回 200（GitHub 资产 302 到 CDN，若重定向链路丢掉
-      // Range 头就是这种表现）：续传前提不成立，丢弃旧 temp 从头下，
+      // 对端忽略 Range 回 200（GitHub 资产 302 到 CDN、或代理丢掉 Range 头
+      // 就是这种表现）：续传前提不成立，丢弃旧 temp 从头下，
       // 否则旧字节 + 完整响应拼出损坏 APK。
       if (streamedResponse.statusCode == 200 && existingLength > 0) {
         await streamedResponse.stream.drain();

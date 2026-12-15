@@ -7,6 +7,14 @@
 
 ---
 
+## 2026-12-15
+
+### feat（apk，更新源切回服务器直链，更新界面对齐 fr —— 处理第 2 轮反馈）
+
+- **feat** APK 更新源改为「43.143.58.89 服务器直链优先、GitHub Releases 兜底」：检查更新与下载统一走 `https://43.143.58.89/files/by-key/dadouzi_latest_apk`（CI 推 `v*` tag 时原子刷新），探包用 `Range: bytes=0-0` 的 GET（该服务器对不带 Range 的 HEAD 返回 404），版本信号取 `Last-Modified`（转 UTC ISO 串，与旧源的 `published_at` 同格式持久化）。GitHub Releases 保留为兜底：CI 的 SCP 刷新步骤末尾执行且失败不阻塞流水线，直链可能短暂落后于 Release。
+- **feat** 设置 → 应用更新页按 fr 基准重排：文件大小 / 上传时间信息框、自动更新卡（服务器最新版本 / 本地已处理版本两个槽位）、绿色已下载文件卡、下载地址框与安装步骤说明；操作按钮改为按语义分色的描边按钮（检查更新 / 浏览器下载 / 内部下载·暂停·继续 / 取消），新增「浏览器下载」直开服务器直链。
+- **note** 版本号 bump 到 1.0.5+5（versionCode 5，保证覆盖安装与更新识别）。仅使用 https 直链：该服务器明文 http 实测返回 `200 OK` + `Content-Length: 0`（空包），证书为 Let's Encrypt IP SAN、完整链锚定 ISRG Root X1（Android 7.1+ 系统信任），未放宽网络安全配置。
+
 ## 2026-12-14
 
 ### note（ci，43xxx 静态分发通道接入 CI 自动刷新 —— 处理第 9 轮反馈）

@@ -1,9 +1,9 @@
 /// GitHub Releases API 模型 —— 只取 APK 自动更新需要的字段。
 ///
 /// 本项目（大豆子）的 APK 由 CI（.github/workflows/build-apk.yml）在推送
-/// v* tag 时自动构建并挂到 GitHub Release 附件上，App 的「检查更新」直接
-/// 消费该 Release：版本信号 = published_at，下载地址 = 资产
-/// browser_download_url。
+/// v* tag 时自动构建并挂到 GitHub Release 附件上。「检查更新」以 43.xxx
+/// 服务器直链为主源，本 Release 为兜底：版本信号 = published_at，
+/// 下载地址 = 资产 browser_download_url。
 class GithubReleaseModel {
   final String tagName;
   final String name;

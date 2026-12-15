@@ -170,9 +170,9 @@ class ApkDownloadManager {
   /// 的 apkUpdateTime 比较，若不同则触发自动下载。
   static const _kLastSeenUploadTimeKey = 'apk_last_seen_upload_time';
 
-  /// 当前下载 temp 对应的远端地址（GitHub Release 资产 URL，随 tag 变化）。
-  /// startDownload 时比对：地址变了（新 Release）就丢弃旧 temp 重下，
-  /// 防止跨版本 Range 续传拼出损坏 APK。
+  /// 当前下载 temp 对应的远端地址（服务器直链固定；兜底 GitHub 资产 URL
+  /// 随 tag 变化）。startDownload 时比对：地址变了（换源 / 新 Release）
+  /// 就丢弃旧 temp 重下，防止跨源 Range 续传拼出损坏 APK。
   static const _kTempDownloadUrlKey = 'apk_temp_download_url';
 
   /// 是否使用 Android Foreground Service 后台下载
@@ -474,13 +474,13 @@ class ApkDownloadManager {
     } else {
       state.value = state.value.copyWith(
         isCheckingUpdate: false,
-        statusMessage: '未能获取最新版本信息（GitHub Releases）',
+        statusMessage: '未能获取最新版本信息（服务器与 GitHub 均不可达）',
       );
       if (!silent && state.value.autoDownloadOnUpdate) {
         _emitSystemEvent(
           eventType: 'auto_apk_download_failed',
           title: '检查更新失败',
-          detail: '未能获取 GitHub Releases 最新发布信息',
+          detail: '服务器直链与 GitHub Releases 均未返回有效包信息',
         );
       }
     }
@@ -568,14 +568,15 @@ class ApkDownloadManager {
   }
 
   /// 开始/继续下载 APK
-  /// - 先解析最新 Release 的下载地址（GitHub Releases，CI 自动发布）
+  /// - 先解析下载目标（服务器直链优先，GitHub Releases 兜底，见
+  ///   ApiService.getApkUpdateTarget）
   /// - Android: 通过 Foreground Service 后台下载，App 关闭后继续
   /// - 其他平台：Flutter 原生下载
   /// - 若存在临时文件且地址未变，自动通过 HTTP Range 续传
   Future<void> startDownload() async {
     if (state.value.isDownloading) return;
 
-    // 解析下载目标（GitHub Release 资产地址随 tag 变化，每次现取）。
+    // 解析下载目标（换源 / 新 Release 时地址变化，每次现取）。
     final target = await ApiService.getApkUpdateTarget();
     if (target == null || target.downloadUrl.isEmpty) {
       state.value = state.value.copyWith(

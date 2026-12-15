@@ -310,7 +310,7 @@ class _GeneralCard extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.system_update_alt),
               title: const Text('应用更新'),
-              subtitle: const Text('检查并安装大豆子新版本'),
+              subtitle: const Text('检查并下载大豆子最新版 APK（内部下载 / 浏览器下载 / 自动更新）'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () {
                 Navigator.of(context).push(

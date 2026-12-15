@@ -25,13 +25,14 @@ class ApiResponse<T> {
   }
 }
 
-/// 最新 Release 的 APK 下载目标（GitHub Releases，CI 自动发布）。
+/// APK 更新目标（服务器直链优先，GitHub Releases 兜底）。
 class ApkUpdateTarget {
   final String tagName;
   final String downloadUrl;
   final int size;
 
-  /// Release 发布时间（UTC ISO 串），作为版本信号与 lastSeen 机制比较。
+  /// 版本信号（UTC ISO 串），与 lastSeen 机制比较：
+  /// 服务器源 = 直链文件的 Last-Modified，GitHub 源 = Release published_at。
   final String publishedAtUtc;
 
   const ApkUpdateTarget({
@@ -69,23 +70,91 @@ class DownloadController {
 
 // 创建配置好basePath的API客户端
 class ApiService {
-  // 43.143.58.89 是活的服务器：Caddy 静态 APK 分发通道（服务 ≤v1.0.2
-  // 存量安装，CI 推 v* tag 时自动刷新静态包，见 build-apk.yml 末段）
-  // + 业务后端 base（AI 聊天等仍以它为 baseUrl）；APK 更新链路（当前
-  // 版本）已切到 GitHub Releases（见 getApkUpdateTarget），不再走它。
+  // 43.143.58.89 是活的服务器：Caddy 静态 APK 分发通道（业务后端
+  // base 也在这里，AI 聊天等仍以它为 baseUrl）。APK 更新链路
+  // （2026-12-15 起）也回到这条通道：直链 /files/by-key/<key> 由 CI 在
+  // 推 v* tag 时原子刷新，见 getApkUpdateTarget()。
   static const String baseUrl = 'https://43.143.58.89';
 
-  // 大豆子 APK 更新源 = GitHub Releases（CI 推 v* tag 自动构建并挂附件，
-  // 见 .github/workflows/build-apk.yml），仓库坐标见 GithubConfig；
-  // APK 更新链路不再写死任何服务器地址，下载地址每次现取。
+  /// 服务器直链探包超时。只取 1 字节（Range: bytes=0-0），链路正常时
+  /// 亚秒级返回；给 20s 容忍移动网络抖动，避免检查更新长时间挂起。
+  static const Duration _kServerProbeTimeout = Duration(seconds: 20);
 
-  /// 最新 Release 的 APK 下载目标（检查更新与下载共用）。
+  /// APK 更新目标（检查更新与下载共用）。
   ///
-  /// 任何失败（无 Release、无 APK 资产、网络/限流异常）都返回 null，
-  /// 调用方按「检查不到新版本」降级 —— 与旧文件服务器元数据探测的
-  /// null 契约一致，上层 ApkDownloadManager 无需感知来源差异。
-  static Future<ApkUpdateTarget?> getApkUpdateTarget() async {
-    final endpoint = GithubReleasesEndpoint();
+  /// **读法（2026-12-15，第 2 轮反馈）**：主源切到 43.xxx 服务器直链
+  /// （`kApkServerDownloadUrl`，Caddy 静态分发，与 fr 的
+  /// `files/by-key/fr_latest_apk` 同模式）；GitHub Releases 保留为兜底
+  /// （CI 同时发布 Release，服务器通道不可达 / 探不到有效包时退回）。
+  /// 兜底而不是直接移除的原因：CI 的 SCP 刷新步骤末尾执行且失败不阻塞
+  /// 流水线（跨境链路抖动不该连累 Release），直链可能短暂落后于 Release；
+  /// 保留 Release 读取可让这段时间内的用户仍能拿到新版本。
+  ///
+  /// 任何失败（直链与 Release 都不可用、网络异常）都返回 null，调用方按
+  /// 「检查不到新版本」降级 —— 上层 ApkDownloadManager 无需感知来源差异。
+  ///
+  /// [serverClient] / [githubClient] 仅用于单测注入 MockClient，生产调用方
+  /// 不传（各自新建并关闭自己的 client）。
+  static Future<ApkUpdateTarget?> getApkUpdateTarget({
+    http.Client? serverClient,
+    http.Client? githubClient,
+  }) async {
+    final target = await _serverUpdateTarget(serverClient);
+    if (target != null) return target;
+    return _githubUpdateTarget(githubClient);
+  }
+
+  /// 主源：43.xxx 服务器直链探包。
+  ///
+  /// 文件服务器对不带 Range 的 HEAD 返回 404（不是服务挂了），所以用
+  /// `Range: bytes=0-0` 的 GET 拿 206 响应头：
+  ///   - `Content-Range: bytes 0-0/{total}` → 文件总大小
+  ///   - `Last-Modified`（RFC1123 GMT）     → 上传时间 = 版本信号
+  /// 只回传 1 字节，不下载本体。非 206（Range 被忽略 / 404 / 5xx）一律
+  /// 判为探包失败直接返回 null：不读响应流，避免对端忽略 Range 时把
+  /// 整个 APK（~50MB）当探包 body 拉一遍。
+  static Future<ApkUpdateTarget?> _serverUpdateTarget(
+    http.Client? injected,
+  ) async {
+    final client = injected ?? http.Client();
+    try {
+      final request = http.Request('GET', Uri.parse(kApkServerDownloadUrl));
+      request.headers['Range'] = 'bytes=0-0';
+      final response = await client
+          .send(request)
+          .timeout(_kServerProbeTimeout);
+      if (response.statusCode != 206) return null;
+      // 206 的 body 只有 1 字节：读完释放连接（不读会让 keep-alive 悬着）。
+      await response.stream.drain();
+      final size = apkTotalSizeFromContentRange(
+        response.headers['content-range'],
+      );
+      if (size == null) return null;
+      return ApkUpdateTarget(
+        tagName: kApkServerFileKey,
+        downloadUrl: kApkServerDownloadUrl,
+        size: size,
+        publishedAtUtc:
+            apkUploadTimeUtcFromLastModified(
+              response.headers['last-modified'],
+            ) ??
+            '',
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      // 注入的 client 由调用方（测试）负责关闭。
+      if (injected == null) client.close();
+    }
+  }
+
+  /// 兜底：最新 GitHub Release 的 APK 资产。
+  ///
+  /// 仓库还没有 Release（404）、无 APK 资产、网络/限流异常都返回 null。
+  static Future<ApkUpdateTarget?> _githubUpdateTarget(
+    http.Client? injected,
+  ) async {
+    final endpoint = GithubReleasesEndpoint(client: injected);
     try {
       final release = await endpoint.latest(
         owner: GithubConfig.releaseOwner,
@@ -107,18 +176,21 @@ class ApiService {
     }
   }
 
-  // 获取APK元数据（用于检查更新）— 最新 Release 的发布时间即版本信号
+  // 获取APK元数据（用于检查更新）— 服务器直链 Last-Modified（兜底源为
+  // Release 发布时间）即版本信号
   static Future<({int? size, String? uploadTime})?> getApkMetadata() async {
     final target = await getApkUpdateTarget();
     if (target == null) return null;
-    // uploadTime 保持 UTC ISO 串（"...Z"），与旧文件服务器 Last-Modified
-    // 的持久化格式一致：substring(0,10) 拿统一 UTC 日期，时区转换交给上层。
+    // uploadTime 保持 UTC ISO 串（"...Z"）：服务器源由 Last-Modified
+    // （RFC1123 GMT）归一化而来，GitHub 源用 published_at，两者同格式——
+    // substring(0,10) 拿统一 UTC 日期，时区转换交给上层。
     return (size: target.size, uploadTime: target.publishedAtUtc);
   }
 
   // 下载APK到本地（真正的流式下载，边收边写）
-  // [downloadUrl] 由调用方经 getApkUpdateTarget() 解析（GitHub Release 资产
-  // 地址随 tag 变化，不能再写死）。返回下载后的文件路径，失败返回null
+  // [downloadUrl] 由调用方经 getApkUpdateTarget() 解析（服务器直链固定，
+  // GitHub 资产地址随 tag 变化——统一由解析层决定，下载层不写死）。
+  // 返回下载后的文件路径，失败返回null
   // 注意：仅在 Android/iOS 平台可用，Web 平台返回 null
   static Future<String?> downloadApkToLocal({
     required String downloadUrl,
