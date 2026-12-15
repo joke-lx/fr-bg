@@ -8,6 +8,7 @@ import 'appgate_capture_detail.dart';
 import 'appgate_models.dart';
 import 'appgate_palette.dart';
 import 'appgate_plaintext.dart';
+import 'appgate_search_field.dart';
 import 'appgate_service.dart';
 
 /// 明文 Tab：只列已解密的明文记录，正文直接在列表可见（反馈第 4 轮）。
@@ -112,26 +113,14 @@ class _AppGatePlainTabState extends State<AppGatePlainTab> {
   }
 
   Widget _buildToolbar(BuildContext context) {
-    final c = context.colors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
       child: Row(
         children: [
           Expanded(
-            child: TextField(
+            child: AppGateSearchField(
+              hintText: '过滤：应用 / 域名 / 正文内容',
               onChanged: (v) => setState(() => _filter = v),
-              decoration: InputDecoration(
-                hintText: '过滤：应用 / 域名 / 正文内容',
-                prefixIcon: const Icon(Icons.search, size: 18),
-                isDense: true,
-                filled: true,
-                fillColor: c.scheme.surfaceContainerLowest,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide.none,
-                ),
-              ),
             ),
           ),
           const SizedBox(width: 8),

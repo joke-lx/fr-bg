@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/context/colors.dart';
-import '../../../design_tokens/radius.dart';
 import 'appgate_models.dart';
+import 'appgate_search_field.dart';
 import 'appgate_service.dart';
 
 /// 「解密目标应用」选择页（反馈第 2 轮新增）。
@@ -14,10 +14,7 @@ import 'appgate_service.dart';
 /// 注意事项随页展示：证书固定（SSL Pinning）的应用解密必然失败，
 /// 原生侧会把该「应用 + 主机」自动回退为透传，避免应用断网。
 class AppGateMitmAppsPage extends StatefulWidget {
-  const AppGateMitmAppsPage({
-    super.key,
-    required this.selected,
-  });
+  const AppGateMitmAppsPage({super.key, required this.selected});
 
   /// 当前已选包名集合（进入页面时的快照）。
   final Set<String> selected;
@@ -85,20 +82,9 @@ class _AppGateMitmAppsPageState extends State<AppGateMitmAppsPage> {
             child: Row(
               children: [
                 Expanded(
-                  child: TextField(
+                  child: AppGateSearchField(
+                    hintText: '搜索应用',
                     onChanged: (v) => setState(() => _filter = v),
-                    decoration: InputDecoration(
-                      hintText: '搜索应用',
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      isDense: true,
-                      filled: true,
-                      fillColor: c.scheme.surfaceContainerLowest,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -124,7 +110,11 @@ class _AppGateMitmAppsPageState extends State<AppGateMitmAppsPage> {
                   child: Text(
                     '勾选后该应用的全部 HTTPS 连接都会被解密，无需预知域名；'
                     '证书固定（SSL Pinning）的应用解密失败会自动回退透传，不影响其联网。',
-                    style: TextStyle(color: c.textMuted, fontSize: 11, height: 1.45),
+                    style: TextStyle(
+                      color: c.textMuted,
+                      fontSize: 11,
+                      height: 1.45,
+                    ),
                   ),
                 ),
               ],

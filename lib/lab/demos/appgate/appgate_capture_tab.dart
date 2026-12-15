@@ -3,10 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/context/colors.dart';
-import '../../../design_tokens/radius.dart';
+import '../../../core/ui/global/empty_state/main.dart';
 import 'appgate_capture_detail.dart';
 import 'appgate_capture_tile.dart';
 import 'appgate_models.dart';
+import 'appgate_search_field.dart';
 
 /// 抓包 Tab：实时连接流 + 原始 hex / 解析摘要双视图。
 class AppGateCaptureTab extends StatefulWidget {
@@ -70,7 +71,12 @@ class _AppGateCaptureTabState extends State<AppGateCaptureTab> {
         Divider(height: 1, color: c.scheme.outlineVariant),
         Expanded(
           child: _records.isEmpty
-              ? _buildEmpty(context)
+              ? BaseEmptyState(
+                  icon: Icons.data_object,
+                  iconSize: 56,
+                  title: '暂无流量',
+                  message: '在「网关」页启动 VPN 后，应用产生的网络连接会实时显示在这里。',
+                )
               : ListView.separated(
                   itemCount: _visible.length,
                   separatorBuilder: (_, _) => Divider(
@@ -95,20 +101,9 @@ class _AppGateCaptureTabState extends State<AppGateCaptureTab> {
       child: Row(
         children: [
           Expanded(
-            child: TextField(
+            child: AppGateSearchField(
+              hintText: '过滤：应用 / 域名 / IP / 协议',
               onChanged: (v) => setState(() => _filter = v),
-              decoration: InputDecoration(
-                hintText: '过滤：应用 / 域名 / IP / 协议',
-                prefixIcon: const Icon(Icons.search, size: 18),
-                isDense: true,
-                filled: true,
-                fillColor: c.scheme.surfaceContainerLowest,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide.none,
-                ),
-              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -126,29 +121,6 @@ class _AppGateCaptureTabState extends State<AppGateCaptureTab> {
             onPressed: () => setState(() => _records.clear()),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildEmpty(BuildContext context) {
-    final c = context.colors;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.data_object, size: 56, color: c.textMuted),
-            const SizedBox(height: 12),
-            Text('暂无流量', style: TextStyle(color: c.textMuted, fontSize: 15)),
-            const SizedBox(height: 6),
-            Text(
-              '在「网关」页启动 VPN 后，应用产生的网络连接会实时显示在这里。',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: c.textMuted, fontSize: 12),
-            ),
-          ],
-        ),
       ),
     );
   }

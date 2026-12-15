@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/context/colors.dart';
-import '../../../design_tokens/radius.dart';
+import '../../../core/ui/global/empty_state/main.dart';
 import 'appgate_capture_detail.dart';
 import 'appgate_capture_tile.dart';
 import 'appgate_models.dart';
+import 'appgate_search_field.dart';
 import 'appgate_service.dart';
 
 /// 「应用入口 → 查看该应用的抓包」页面（反馈第 2 轮新增）。
@@ -87,20 +88,9 @@ class _AppGateAppCapturesPageState extends State<AppGateAppCapturesPage> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
+            child: AppGateSearchField(
+              hintText: '过滤：协议 / 域名 / IP / 端口',
               onChanged: (v) => setState(() => _filter = v),
-              decoration: InputDecoration(
-                hintText: '过滤：协议 / 域名 / IP / 端口',
-                prefixIcon: const Icon(Icons.search, size: 18),
-                isDense: true,
-                filled: true,
-                fillColor: c.scheme.surfaceContainerLowest,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide.none,
-                ),
-              ),
             ),
           ),
           Padding(
@@ -127,25 +117,13 @@ class _AppGateAppCapturesPageState extends State<AppGateAppCapturesPage> {
     final c = context.colors;
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_records.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.data_object, size: 56, color: c.textMuted),
-              const SizedBox(height: 12),
-              Text('该应用暂无抓包', style: TextStyle(color: c.text, fontSize: 15)),
-              const SizedBox(height: 6),
-              Text(
-                '启动 VPN 网关后，此应用产生的网络连接会归属到这里。\n'
-                '若列表为空，请确认已启动网关且应用正在联网。',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: c.textMuted, fontSize: 12),
-              ),
-            ],
-          ),
-        ),
+      return BaseEmptyState(
+        icon: Icons.data_object,
+        iconSize: 56,
+        title: '该应用暂无抓包',
+        message:
+            '启动 VPN 网关后，此应用产生的网络连接会归属到这里。\n'
+            '若列表为空，请确认已启动网关且应用正在联网。',
       );
     }
     return ListView.separated(

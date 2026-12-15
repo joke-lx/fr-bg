@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/colors/strategy/color_strategy/color_strategy.dart';
 import '../../../core/theme/context/colors.dart';
 import '../../../design_tokens/radius.dart';
 import 'appgate_app_captures.dart';
 import 'appgate_models.dart';
+import 'appgate_search_field.dart';
 import 'appgate_service.dart';
 
 /// 应用联网控制 Tab：按应用设置 WiFi / 移动数据联网开关。
@@ -34,11 +36,13 @@ class _AppGateAppsTabState extends State<AppGateAppsTab> {
     final apps = await _svc.listApps(includeSystem: _includeSystem);
     final blockDefault = await _svc.getBlockByDefault();
     // 并发读取每个应用的两条规则
-    await Future.wait(apps.map((a) async {
-      final wifi = await _svc.getRule(a.uid, GateNetwork.wifi);
-      final mobile = await _svc.getRule(a.uid, GateNetwork.mobile);
-      _rules[a.uid] = {GateNetwork.wifi: wifi, GateNetwork.mobile: mobile};
-    }));
+    await Future.wait(
+      apps.map((a) async {
+        final wifi = await _svc.getRule(a.uid, GateNetwork.wifi);
+        final mobile = await _svc.getRule(a.uid, GateNetwork.mobile);
+        _rules[a.uid] = {GateNetwork.wifi: wifi, GateNetwork.mobile: mobile};
+      }),
+    );
     if (!mounted) return;
     setState(() {
       _apps = apps;
@@ -95,26 +99,14 @@ class _AppGateAppsTabState extends State<AppGateAppsTab> {
   }
 
   Widget _buildToolbar(BuildContext context) {
-    final c = context.colors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
       child: Row(
         children: [
           Expanded(
-            child: TextField(
+            child: AppGateSearchField(
+              hintText: '搜索应用',
               onChanged: (v) => setState(() => _filter = v),
-              decoration: InputDecoration(
-                hintText: '搜索应用',
-                prefixIcon: const Icon(Icons.search, size: 18),
-                isDense: true,
-                filled: true,
-                fillColor: c.scheme.surfaceContainerLowest,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide.none,
-                ),
-              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -131,7 +123,7 @@ class _AppGateAppsTabState extends State<AppGateAppsTab> {
     );
   }
 
-  Widget _buildDefaultModeBanner(BuildContext context, dynamic c) {
+  Widget _buildDefaultModeBanner(BuildContext context, ColorStrategy c) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
       child: Container(
@@ -150,9 +142,7 @@ class _AppGateAppsTabState extends State<AppGateAppsTab> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                _blockByDefault
-                    ? '默认拦截：未设置的应用禁止联网'
-                    : '默认放行：仅拦截明确关闭的应用',
+                _blockByDefault ? '默认拦截：未设置的应用禁止联网' : '默认放行：仅拦截明确关闭的应用',
                 style: TextStyle(color: c.text, fontSize: 12),
               ),
             ),
@@ -226,12 +216,14 @@ class _AppGateAppsTabState extends State<AppGateAppsTab> {
             ),
           ),
           const Spacer(),
-          _networkToggle(
-            context, app, GateNetwork.wifi, wifi, Icons.wifi,
-          ),
+          _networkToggle(context, app, GateNetwork.wifi, wifi, Icons.wifi),
           const SizedBox(width: 4),
           _networkToggle(
-            context, app, GateNetwork.mobile, mobile, Icons.signal_cellular_4_bar,
+            context,
+            app,
+            GateNetwork.mobile,
+            mobile,
+            Icons.signal_cellular_4_bar,
           ),
           PopupMenuButton<String>(
             onSelected: (_) => _resetApp(app),
@@ -254,9 +246,7 @@ class _AppGateAppsTabState extends State<AppGateAppsTab> {
     final c = context.colors;
     // 三态：null=默认（跟随全局），true=允许，false=拦截
     final effective = value ?? !_blockByDefault;
-    final color = value == null
-        ? c.textMuted
-        : (value ? c.accent : c.danger);
+    final color = value == null ? c.textMuted : (value ? c.accent : c.danger);
     return Tooltip(
       message: '${net.label}：${value == null ? '默认' : (value ? '允许' : '拦截')}',
       child: InkWell(
@@ -284,9 +274,7 @@ class _AppGateAppsTabState extends State<AppGateAppsTab> {
   /// 从应用入口进入「该应用的抓包」页面。
   void _openAppCaptures(BuildContext context, AppGateApp app) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AppGateAppCapturesPage(app: app),
-      ),
+      MaterialPageRoute<void>(builder: (_) => AppGateAppCapturesPage(app: app)),
     );
   }
 }

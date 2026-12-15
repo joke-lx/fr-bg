@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/theme/context/colors.dart';
+import '../../../core/ui/global/notification/main.dart';
 import '../../../design_tokens/radius.dart';
 import 'appgate_models.dart';
 import 'appgate_palette.dart';
@@ -124,9 +125,12 @@ class AppGateCaptureDetailSheet extends StatelessWidget {
     final text = plain ? record.plaintext : record.rawHex;
     if (text.isEmpty) return;
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(
+    // 全局通知组件（AppNotification）：与网关页 / 通话页同款，不再散落裸 SnackBar。
+    AppNotification.show(
       context,
-    ).showSnackBar(SnackBar(content: Text(plain ? '已复制明文' : '已复制原始 Hex')));
+      plain ? '已复制明文' : '已复制原始 Hex',
+      type: AppNotificationType.info,
+    );
   }
 
   // ---------------- 明文视图 ----------------
