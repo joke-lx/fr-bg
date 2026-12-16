@@ -7,6 +7,15 @@
 
 ---
 
+## 2026-12-16
+
+### feat（ui / lab，删除远程 KV 悬浮 + 号 + 访客 WebRTC 打通 —— 发版 v1.0.6）
+
+- **feat** 彻底删除远程 KV 悬浮 `+` 号（全局圆环）：移除 `lib/core/ui/global_ring/` 整套组件（圆环宿主、气泡、位置存储、开关 provider、提交面板）与 `lib/core/kvcli/` 下的 todo 提交链路（`todo_submit_service`、`kvcli_todo_models`、`active_group_provider` 等），`main.dart` 不再挂载圆环宿主。此前该悬浮按钮与远程 KV 任务提交绑定，是历史遗留入口。
+- **fix** `rtc_call` 访客端拿不到 ICE 配置：改为经 offer 帧转达 ICE，并在缺失时回落到 STUN 兜底；`urls` 字段同时兼容 String 与 List 两种形态。修复访客加入通话后无法建立连接。
+- **style** lab 样式组件对齐 fr 基准：APPGate 网关卡收敛到 Settings 骨架，空态 / 搜索框 / 按钮 / 通知统一用全局组件。
+- **note** 版本号 bump 到 1.0.6+6（versionCode 6）。本次 CI 因 Maven Central 返回 HTTP 429（瞬时限流，非代码问题）失败，复跑后通过。
+
 ## 2026-12-15
 
 ### feat（apk，更新源切回服务器直链，更新界面对齐 fr —— 处理第 2 轮反馈）
