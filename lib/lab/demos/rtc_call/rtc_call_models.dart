@@ -55,8 +55,27 @@ class RtcIceServerConfig {
   });
 
   factory RtcIceServerConfig.fromJson(Map<String, dynamic> json) {
+    // urls 兼容三种来源：String（后端 createRoom 响应）、List<String>
+    // （offer 帧转达的 toMap 输出，TURN 条目带 TCP 变体）、逗号分隔 String。
+    final raw = json['urls'];
+    final List<String> entries;
+    if (raw is List) {
+      entries = raw
+          .whereType<String>()
+          .map((u) => u.trim())
+          .where((u) => u.isNotEmpty)
+          .toList();
+    } else if (raw is String) {
+      entries = raw
+          .split(',')
+          .map((u) => u.trim())
+          .where((u) => u.isNotEmpty)
+          .toList();
+    } else {
+      entries = const <String>[];
+    }
     return RtcIceServerConfig(
-      urls: json['urls'] as String? ?? '',
+      urls: entries.join(','),
       username: json['username'] as String?,
       credential: json['credential'] as String?,
     );
@@ -66,9 +85,27 @@ class RtcIceServerConfig {
   final String? username;
   final String? credential;
 
+  /// 原始 URL 列表（TURN 条目含 TCP 变体时为多条）。
+  List<String> get urlsList =>
+      urls.isEmpty ? const <String>[] : urls.split(',');
+
   /// 转成 `createPeerConnection` 需要的 `iceServers` 条目。
+  ///
+  /// TURN 条目会自动追加 `?transport=tcp` 变体：实测部分运营商网络会劫持/
+  /// 丢弃到 3478/udp 的流量（STUN 返回假映射、TURN Allocate 无响应），
+  /// TCP 3478 反而可达。多一条 TCP 候选不影响已有 UDP 路径。
+  /// flutter_webrtc 原生层 urls 接受 `String` 或 `List<String>`。
   Map<String, dynamic> toMap() {
-    final map = <String, dynamic>{'urls': urls};
+    final map = <String, dynamic>{};
+    if (urls.startsWith('turn:') &&
+        !urls.contains('transport=') &&
+        !urls.contains(',')) {
+      map['urls'] = [urls, '$urls?transport=tcp'];
+    } else if (urls.contains(',')) {
+      map['urls'] = urlsList;
+    } else {
+      map['urls'] = urls;
+    }
     final user = username;
     final pass = credential;
     if (user != null && user.isNotEmpty) map['username'] = user;

@@ -5,6 +5,10 @@
 //   · 首帧必须是 {type:'join', from:peerId}，服务端把 from 当作 peer id
 //   · offer 由先建房的一方在收到 peer_joined 后发出（对端角色被动回 answer）
 //   · candidate 走广播（to 为空），服务端转发给房间内其他 peer
+// ICE 配置来源（双方必须有 STUN/TURN，否则跨 NAT 打不通）：
+//   · 房主：createRoom 响应里的 ice_servers（STUN + TURN）
+//   · 访客：offer 帧搭载的同一份配置（candidate map 原样转发，见 _sendOffer）
+//   · 都拿不到时：内置 STUN-only 兜底（_kFallbackIceServers）
 //
 // 设计取舍（MVP）：页面级生命周期 —— 离开页面即挂断，不做后台保活。
 // 若后续要「离开页面通话不断」，应把本控制器接到 demoSessionHost（scope=session）。
@@ -20,6 +24,19 @@ import 'rtc_call_signaling.dart';
 
 /// 本地日志最多保留的条数（长通话不无限涨）。
 const int _kMaxLogEntries = 200;
+
+/// 兜底 ICE 配置：只含 STUN（纯地址，不含凭据，可安全内置）。
+///
+/// 正常路径下双方都能拿到后端下发的完整配置（STUN + TURN，含凭据）：
+/// 房主在 createRoom 响应里直接拿到；访客从 offer 帧里拿到房主转达的
+/// 同一份配置（dev_ctr_hello 的 SignalingMessage 只原样转发 `candidate`
+/// 这个 map 字段，所以用它搭载 `ice_servers`；后端 GET /rooms/{code}
+/// 目前不下发 ice_servers，等后端补齐后应优先改为 join 时直取）。
+/// 只有对端不转达配置（旧版本 / 测试页）时才落到这里的 STUN 兜底，
+/// 此时跨对称 NAT 仍可能失败，但同 NAT 直连与常见 NAT 场景可用。
+const List<RtcIceServerConfig> _kFallbackIceServers = [
+  RtcIceServerConfig(urls: 'stun:47.110.80.47:3478'),
+];
 
 class RtcCallController extends ChangeNotifier {
   RtcCallController({RtcCallApi? api}) : _api = api ?? RtcCallApi();
@@ -288,8 +305,17 @@ class RtcCallController extends ChangeNotifier {
       if (pc == null) return;
       final offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
+      // 把后端下发的 ICE 配置搭载在 offer 帧上转达给访客：
+      // 服务端 SignalingMessage 只保留 type/from/to/sdp/candidate/reason，
+      // `candidate` 是 map[string]any，原样转发，正好用来携带 ice_servers。
+      // 没有这一步，访客拿不到 STUN/TURN 配置，跨 NAT 必然 ICE 失败。
       _signaling?.send(
-        RtcCallMessage(type: 'offer', from: _peerId, sdp: offer.sdp),
+        RtcCallMessage(
+          type: 'offer',
+          from: _peerId,
+          sdp: offer.sdp,
+          candidate: _iceConfigPayload(),
+        ),
       );
       _phase = RtcCallPhase.connecting;
       _log('已发送 Offer', RtcCallLogLevel.ok);
@@ -299,10 +325,31 @@ class RtcCallController extends ChangeNotifier {
     }
   }
 
+  /// offer 帧搭载的 ICE 配置（服务端会原样转发这个 map）。
+  Map<String, dynamic> _iceConfigPayload() => <String, dynamic>{
+        'ice_servers': _iceServers.map((server) => server.toMap()).toList(),
+      };
+
+  /// 从 offer 帧里取对方转达的 ICE 配置（访客侧）。
+  void _adoptRelayedIceConfig(RtcCallMessage message) {
+    final raw = message.candidate?['ice_servers'];
+    if (raw is! List) return;
+    final servers = raw
+        .whereType<Map>()
+        .map((m) => RtcIceServerConfig.fromJson(m.cast<String, dynamic>()))
+        .where((server) => server.urls.isNotEmpty)
+        .toList();
+    if (servers.isEmpty) return;
+    _iceServers = servers;
+    _log('已采用对方转达的 ICE 配置（${servers.length} 条）', RtcCallLogLevel.ok);
+  }
+
   Future<void> _handleOffer(RtcCallMessage message) async {
     final sdp = message.sdp;
     if (sdp == null || sdp.isEmpty) return;
     try {
+      // 必须在创建 PeerConnection 之前拿到 ICE 配置，否则一上来就是空配置。
+      _adoptRelayedIceConfig(message);
       final pc = await _ensurePeerConnection();
       if (pc == null) return;
       await pc.setRemoteDescription(RTCSessionDescription(sdp, 'offer'));
@@ -391,6 +438,11 @@ class RtcCallController extends ChangeNotifier {
     final existing = _pc;
     if (existing != null) return existing;
 
+    // 空配置绝不直连裸建：至少要有 STUN，否则连自己的公网映射都拿不到。
+    if (_iceServers.isEmpty) {
+      _iceServers = _kFallbackIceServers;
+      _log('未拿到后端 ICE 配置，使用内置 STUN 兜底', RtcCallLogLevel.warn);
+    }
     final pc = await createPeerConnection({
       'iceServers': _iceServers.map((server) => server.toMap()).toList(),
       'sdpSemantics': 'unified-plan',
